@@ -26,3 +26,42 @@ jobs:
       - run: pnpm web:build
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+
+  deploy:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    concurrency:
+      group: aporia-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm web:build
+      - name: 최신 main 커밋만 배포
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -eu
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "새 커밋이 올라와 이전 버전 배포를 건너뜁니다."
+            exit 0
+          fi
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Cloudflare 배포용 GitHub Actions 비밀값을 확인하세요."
+            exit 1
+          fi
+          npx --yes wrangler@4.177.0 deploy --message "$GITHUB_SHA"
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 https://aporia.aporia-142857.workers.dev/health | grep -q '"ok":true'
