@@ -15,7 +15,9 @@ import {
   type Seat,
   type Receipt,
 } from "./types.ts";
-import { action, apply } from "./actions.ts";
+import { action } from "./action-input.ts";
+import { apply } from "@aporia/server/actions";
+type RoomStore = Pick<Store, "load" | "create" | "save" | "receipt" | "prune">;
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const grace = 60000;
@@ -91,7 +93,7 @@ function lobby(next: Active, g: Guest, input: LobbyInput, now: number) {
   }
 }
 export class Rooms {
-  private readonly store: Store;
+  private readonly store: RoomStore;
   private readonly now: () => number;
   private readonly live = new Map<string, Active>();
   private readonly codes = new Map<string, string>();
@@ -102,9 +104,22 @@ export class Rooms {
   private readonly online = new Set<string>();
   private stopped = false;
   notify: (state: Active, previous?: Active) => void = () => {};
-  constructor(store: Store, now: () => number = Date.now) {
+  constructor(store: RoomStore, now: () => number = Date.now) {
     this.store = store;
     this.now = now;
+  }
+  async resume(states: Active[], online: string[]) {
+    for (const id of online) this.online.add(id);
+    for (const state of states) {
+      this.index(state);
+      if (state.room.owner) await this.wake(state.room.id);
+    }
+  }
+  async wake(id: string) {
+    await this.serial(id, async () => {
+      await this.catchup(id, this.now());
+      this.schedule(this.get(id));
+    });
   }
   async recover() {
     for (const state of await this.store.load()) {
@@ -212,12 +227,16 @@ export class Rooms {
       await this.commit(a, next, due);
     }
   }
+  onDeadline?: (id: string, due: number | null) => void;
   private schedule(a: Active) {
     const r = a.room,
       m = a.match;
     clearTimeout(this.timers.get(r.id));
     this.timers.delete(r.id);
-    if (this.stopped || !m || m.deadline === null) return;
+    if (this.stopped || !m || m.deadline === null) {
+      this.onDeadline?.(r.id, null);
+      return;
+    }
     const deadlines = r.seats.flatMap((s, i) =>
       s?.disconnectAt != null && m.seats[i].status !== "eliminated" ? [s.disconnectAt] : [],
     );
@@ -228,7 +247,8 @@ export class Rooms {
         if (!this.stopped) this.timers.set(r.id, setTimeout(wake, 1000).unref());
       });
     };
-    this.timers.set(r.id, setTimeout(wake, Math.max(1, due - this.now())).unref());
+    if (this.onDeadline) this.onDeadline(r.id, due);
+    else this.timers.set(r.id, setTimeout(wake, Math.max(1, due - this.now())).unref());
     for (const [i, s] of r.seats.entries()) {
       if (!s?.difficulty) continue;
       const key = r.matchId + "/" + i;

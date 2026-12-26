@@ -1,0 +1,39 @@
+{
+  "name": "aporia",
+  "main": "cloudflare/index.ts",
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": true,
+  "assets": {
+    "directory": "./apps/web/dist",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*",
+      "/socket.io/*",
+      "/health"
+    ]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "GAME",
+        "class_name": "Arena"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "Arena"
+      ]
+    }
+  ],
+  "alias": {
+    "@aporia/bot/worker": "./cloudflare/compute.ts",
+    "@aporia/sequence/worker": "./cloudflare/compute.ts",
+    "@aporia/server/actions": "./cloudflare/actions.ts"
+  }
+}

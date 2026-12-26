@@ -15,5 +15,8 @@
     "@types/pg": "8.15.6",
     "socket.io-client": "4.8.3",
     "@electric-sql/pglite": "0.3.14"
+  },
+  "exports": {
+    "./actions": "./src/actions.ts"
   }
 }

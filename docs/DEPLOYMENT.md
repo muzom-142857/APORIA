@@ -58,3 +58,17 @@ docker compose ps
 ```
 
 서버 재기동 후에는 앱과 DB가 자동으로 올라온다. 운영 전에 DB 백업과 환경 파일을 접근이 제한된 별도 위치에 보관한다. `bash scripts/verify-restore.sh`로 현재 DB의 복원 가능성을 확인할 수 있다. 이 검사는 장기 보관용 백업을 생성하지 않는다. [Docker Compose 공식 배포 안내](https://docs.docker.com/compose/how-tos/production/)
+
+## Cloudflare Workers 무료 플랜
+
+Node.js 24와 pnpm 10.34.7에서 저장소 루트 기준으로 실행한다.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm web:build
+npx wrangler@4.177.0 deploy --dry-run
+npx wrangler@4.177.0 login --scopes account:read user:read workers:write workers_scripts:write
+npx wrangler@4.177.0 deploy
+```
+
+첫 배포 때 계정의 workers.dev 하위 주소를 등록한다. 출력된 HTTPS 주소에서 /health를 확인하고 봇과 연습으로 입장한다. 이후 같은 계정과 Worker 이름으로 재배포하면 주소가 유지된다. 게임, 게스트, 리플레이는 SQLite Durable Object 하나에 저장하며 기존 로컬 PostgreSQL과 독립적이다. 친구끼리 쓰는 소규모 구성으로, 무료 할당량을 넘기면 접속이 제한될 수 있다. 수식과 봇은 Node 스레드 대신 Workers에서 실행하고 봇의 후보 탐색 상한은 240으로 제한한다. 서버를 중지하려면 대시보드에서 공개 workers.dev 경로를 비활성화한다.
