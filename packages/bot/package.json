@@ -1,0 +1,14 @@
+{
+  "name": "@aporia/bot",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./worker": "./src/worker.ts"
+  },
+  "dependencies": {
+    "@aporia/sequence": "workspace:*",
+    "@aporia/game-engine": "workspace:*"
+  }
+}

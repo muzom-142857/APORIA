@@ -1,0 +1,25 @@
+{
+  "name": "aporia",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.7",
+  "scripts": {
+    "lint": "eslint packages apps",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "simulate": "node packages/simulator/src/cli.ts",
+    "server": "node --env-file-if-exists=.env apps/server/src/main.ts",
+    "web:build": "pnpm --filter @aporia/web build",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3",
+    "vitest": "4.0.14",
+    "eslint": "9.39.1",
+    "@eslint/js": "9.39.1",
+    "typescript-eslint": "8.48.0",
+    "@playwright/test": "1.56.1"
+  }
+}

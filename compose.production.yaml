@@ -1,0 +1,7 @@
+services:
+  app:
+    restart: unless-stopped
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?공개 HTTPS 주소를 설정하세요}
+  db:
+    restart: unless-stopped
