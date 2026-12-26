@@ -1,4 +1,12 @@
-import { type Config, createMatch, playerView, reduce } from "@aporia/game-engine";
+import {
+  type Config,
+  type PlayerView,
+  type Action,
+  type Match,
+  createMatch,
+  playerView,
+  reduce,
+} from "@aporia/game-engine";
 import { decide, profiles, type Difficulty } from "@aporia/bot";
 
 export interface SimulationOptions {
@@ -11,6 +19,8 @@ export interface SimulationOptions {
   timing?: (ms: number) => void;
   config?: Config;
   deductions?: boolean;
+  policy?: (view: PlayerView, difficulty: Difficulty) => Action;
+  observe?: (before: Match, after: Match, actor: number, action: Action) => void;
 }
 // Independent streams for the deal, first seat and each bot's decisions.
 function stream(seed: number) {
@@ -29,6 +39,8 @@ export function simulate({
   first,
   difficulties,
   timing,
+  policy,
+  observe,
   config,
   deductions = true,
 }: SimulationOptions) {
@@ -84,18 +96,22 @@ export function simulate({
         );
       if (!view.self.legalActions.some((a) => a !== "RESIGN")) continue;
       const start = performance.now();
-      const decision = decide(view, {
-        difficulty: levels[actor],
-        seed: botRandom[actor](),
-        budget,
-      });
+      const decision = policy
+        ? { token: view.public.token, action: policy(view, levels[actor]) }
+        : decide(view, {
+            difficulty: levels[actor],
+            seed: botRandom[actor](),
+            budget,
+          });
       botMs += performance.now() - start;
       if (!decision.action) continue;
+      const before = match;
       match = reduce(
         match,
         { actor, token: decision.token, action: decision.action },
         match.revision + 1,
       ).state;
+      observe?.(before, match, actor, decision.action);
       cursor = (actor + 1) % seats;
       applied = true;
       break;

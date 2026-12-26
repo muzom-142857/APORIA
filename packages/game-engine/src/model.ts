@@ -66,6 +66,11 @@ export function v02(count: number, options: Partial<Series> = {}): Config {
     },
   };
 }
+/** EXPERIMENTAL: table D, cost cap 10, unchanged registration and series rules. */
+export function v03(count: number): Config {
+  const base = v02(count);
+  return { ...base, version: "0.3.0", policy: { ...base.policy, rewardBands: [[10, 4]] } };
+}
 export type Summary = {
   first: number;
   round: number;
@@ -220,7 +225,9 @@ export function createMatch(
       config.stealMultiplier >= 0,
   );
   const cfg = config.series;
-  requireGame(cfg ? config.version === "0.2.0" : config.version === "0.1.0");
+  requireGame(
+    cfg ? config.version === "0.2.0" || config.version === "0.3.0" : config.version === "0.1.0",
+  );
   if (cfg) {
     requireGame(
       orders.length < cfg.sets &&

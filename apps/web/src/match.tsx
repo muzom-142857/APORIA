@@ -1,3 +1,4 @@
+import { Playtest } from "./playtest.tsx";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Clock3, LockKeyhole, Trophy, History, PenLine, ScrollText } from "lucide-react";
 import type { Client, Table } from "./client.ts";
@@ -299,7 +300,10 @@ export function MatchScreen({ client, t }: { client: Client; t: Table }) {
     <div ref={root} className="game-room" data-revision={p.revision}>
       <div className="page-title">
         <div>
-          <span className="room-code">친선 테이블 / {r.joinCode}</span>
+          <span className="room-code">
+            {p.rulesetVersion === "0.3.0" ? "실험 세트전 · v0.3 · 장당 4점" : "친선 테이블"} /{" "}
+            {r.joinCode}
+          </span>
           {p.series && (
             <p className="aggregate">
               세트 {p.series.number}/{p.series.sets} · 라운드 {p.series.round}/{p.series.rounds} ·
@@ -310,6 +314,7 @@ export function MatchScreen({ client, t }: { client: Client; t: Table }) {
         </div>
         <Timer deadline={p.deadline} />
       </div>
+      <Playtest t={t} />
       {p.series && p.series.history.length > 0 && (
         <details
           className="set-ledger"

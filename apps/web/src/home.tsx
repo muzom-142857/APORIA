@@ -19,7 +19,7 @@ const timerLabels = {
 };
 type Mode = (typeof modes)[number]["key"];
 export function Home({ client }: { client: Client }) {
-  const [version, setVersion] = useState<"0.1.0" | "0.2.0">("0.2.0");
+  const [version, setVersion] = useState<NonNullable<Settings["version"]>>("0.2.0");
   const [mode, setMode] = useState<Mode | null>(null),
     [name, setName] = useState(localStorage.getItem("aporia.name") ?? "");
   const [code, setCode] = useState(""),
@@ -110,12 +110,18 @@ export function Home({ client }: { client: Client }) {
                   경기 방식
                   <select
                     value={version}
-                    onChange={(e) => setVersion(e.target.value === "0.1.0" ? "0.1.0" : "0.2.0")}
+                    onChange={(e) => setVersion(e.target.value as typeof version)}
                   >
                     <option value="0.2.0">세트전 · v0.2</option>
+                    <option value="0.3.0">실험 세트전 · v0.3</option>
                     <option value="0.1.0">단판 · v0.1</option>
                   </select>
                 </label>
+                {version === "0.3.0" && (
+                  <p className="aggregate">
+                    복잡도 10 이하 · 정상 공개마다 4점 · 예측 적중 시 총 8점 탈취
+                  </p>
+                )}
                 <div className="form-row">
                   <label>
                     인원

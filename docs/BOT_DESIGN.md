@@ -35,3 +35,6 @@ worker에서 비동기 탐색, 결정 1초/교환·설계 3초 기본 작업 목
 
 ## v0.2
 CONFIRMED PlayerView만 사용한다. 새 손패 설계와 상대 공개 항 기반 가설을 분리하며 세트마다 현재 기록으로 재계산한다. CANDIDATE 유지할 패의 수치 군집, 생략 비용과 예상 탈취액, 세트 열세와 마지막 세트의 누적 열세, 추론 손익분기를 고려한다. 탐색 한도 32의 실험은 정식 난이도 평가에 사용하지 않는다. [편향과 후속 실험](BALANCE_REPORT_V02.md)
+
+## v0.3 · EXPERIMENTAL
+시뮬레이터 전용 lab.ts와 library.ts에서 전략과 난이도를 분리했다. Greedy는 순이득, Deceptive는 차분 노출 회피, Aggressive는 낮은 제출 문턱, Conservative는 생략 회피와 높은 문턱, Inference는 가설 투표와 중간 위험, Resource는 이웃 카드 보존을 중시한다. Adaptive는 누적 열세면 공격형, 그 외에는 기만형이다. 모든 프로필이 같은 독립 추론기를 쓰며 승률 목표에 맞춰 오답을 넣지 않는다. [감사](SIMULATION_AUDIT.md) · [교차 대전](STRATEGY_MATRIX.md)

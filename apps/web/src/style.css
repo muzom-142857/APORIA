@@ -1409,3 +1409,8 @@ summary {
   .table-stage:has(.aggregate) { margin-block: 26px; }
   .table-seat .aggregate { font-size: 11px; }
 }
+.playtest { font-size: 13px; color: var(--gold); margin: 6px 0; }
+.playtest summary { cursor: pointer; width: fit-content; }
+.playtest label { display: flex; align-items: center; justify-content: space-between; max-width: 26rem; margin-block: 6px; }
+.playtest select { width: 7rem; }
+.playtest span { display: inline-block; margin-right: 1rem; }

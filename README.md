@@ -134,3 +134,8 @@ pnpm test:e2e
 
 ## v0.2 세트전
 방 생성 시 세트전 또는 기존 단판을 선택한다. [변경 이력](CHANGELOG.md) · [시뮬레이션 재현 명령과 결과](docs/BALANCE_REPORT_V02.md)
+
+## v0.3 실험
+[감사와 실측 결과](docs/BALANCE_REPORT_V03.md) · [실험 재현 및 데이터](experiments/v03/README.md) · [사람 플레이테스트](docs/PLAYTEST_PROTOCOL.md)
+
+방 만들기 또는 봇과 연습 → 경기 방식 → **실험 세트전 · v0.3**을 선택한다. 기본 선택은 v0.2다. v0.3은 정상 공개당 4점이며 예측 적중자는 총 8점을 나눈다. [상세 규칙](docs/GAME_RULES.md)

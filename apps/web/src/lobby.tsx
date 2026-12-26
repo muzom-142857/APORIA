@@ -16,7 +16,11 @@ export function Lobby({ client }: { client: Client }) {
       <div className="page-title">
         <div>
           <span className="room-code">
-            {r.version === "0.2.0" ? "세트전 · v0.2" : "단판 · v0.1"}
+            {r.version === "0.3.0"
+              ? "실험 세트전 · v0.3 · 장당 4점"
+              : r.version === "0.2.0"
+                ? "세트전 · v0.2"
+                : "단판 · v0.1"}
           </span>
           <h1>대기실</h1>
         </div>

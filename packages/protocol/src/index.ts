@@ -20,7 +20,7 @@ const empty = z.object({}).strict();
 const duration = z.number().int().min(1000).max(600000);
 export const roomSettings = z
   .object({
-    version: z.enum(["0.1.0", "0.2.0"]).optional(),
+    version: z.enum(["0.1.0", "0.2.0", "0.3.0"]).optional(),
     maxPlayers: z.number().int().min(2).max(4),
     timers: z
       .object({

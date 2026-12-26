@@ -5,10 +5,11 @@ import {
   playerView,
   validateInvariant,
   v02,
+  v03,
   type Action,
   type Match,
 } from "../src/index.ts";
-import { hypothesis, equivalent } from "@aporia/sequence";
+import { commit, hypothesis, equivalent } from "@aporia/sequence";
 const deck = Array.from({ length: 200 }, (_, i) => ({ id: "c" + i, value: i % 100 }));
 function act(m: Match, actor: number, action: Action) {
   return reduce(m, { actor, action, token: m.token }, m.deadline! - 1).state;
@@ -99,5 +100,22 @@ it("단일 공개로 6라운드, 두 장씩이면 8항에서 마감", () => {
     expect(m.series?.round).toBe(double ? 4 : 6);
     expect(m.seats.map((s) => s.nextIndex)).toEqual(double ? [9, 9] : [7, 7]);
     validateInvariant(m);
+  }
+});
+
+it("v0.3 실험전은 v0.2 세트 구조를 유지하고 모든 비용에 4점을 지급한다", () => {
+  for (const n of [2, 3, 4]) {
+    const config = v03(n);
+    expect(config).toEqual({
+      ...v02(n),
+      version: "0.3.0",
+      policy: { ...v02(n).policy, rewardBands: [[10, 4]] },
+    });
+    const m = createMatch(deck, n, 0, 0, config);
+    expect(playerView(m, 0).public.rulesetVersion).toBe("0.3.0");
+    for (const source of ["formula=1", "formula=n", "formula=1+(n-1)^2*3"]) {
+      expect(commit(source, [1], m.config.policy, 2).rate).toBe(4);
+    }
+    expect(commit("formula=1", [1], v02(n).policy, 2).rate).toBe(5);
   }
 });
