@@ -1,4 +1,4 @@
-import { createMatch, playerView, reduce } from "@aporia/game-engine";
+import { type Config, createMatch, playerView, reduce } from "@aporia/game-engine";
 import { decide, profiles, type Difficulty } from "@aporia/bot";
 
 export interface SimulationOptions {
@@ -8,6 +8,8 @@ export interface SimulationOptions {
   first?: number;
   difficulties?: Difficulty[];
   /** Experimental control used by the release balance report. */
+  timing?: (ms: number) => void;
+  config?: Config;
   deductions?: boolean;
 }
 // Independent streams for the deal, first seat and each bot's decisions.
@@ -26,6 +28,8 @@ export function simulate({
   budget = 240,
   first,
   difficulties,
+  timing,
+  config,
   deductions = true,
 }: SimulationOptions) {
   if (
@@ -55,7 +59,17 @@ export function simulate({
   }
   const deck = values.map((value, i) => ({ id: `sim-${i}`, value }));
   const firstSeat = first ?? Math.floor((stream(seed ^ 0xbb67ae85)() / 0x100000000) * seats);
-  let match = createMatch(deck, seats, firstSeat, 0);
+  const orders = Array.from({ length: (config?.series?.sets ?? 1) - 1 }, () => {
+    const ids = deck.map((_, i) => i);
+    for (let i = 199; i > 0; i--) {
+      const j = dealRandom() % (i + 1);
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+    return ids;
+  });
+  let match = createMatch(deck, seats, firstSeat, 0, config, orders);
+  let botMs = 0;
+
   const botRandom = levels.map((_, i) => stream(seed ^ Math.imul(i + 1, 0x85ebca6b)));
   let cursor = firstSeat;
   while (!match.result) {
@@ -69,11 +83,13 @@ export function simulate({
           (a) => a !== "GUESS_RULE" && a !== "SUBMIT_FINAL_GUESS",
         );
       if (!view.self.legalActions.some((a) => a !== "RESIGN")) continue;
+      const start = performance.now();
       const decision = decide(view, {
         difficulty: levels[actor],
         seed: botRandom[actor](),
         budget,
       });
+      botMs += performance.now() - start;
       if (!decision.action) continue;
       match = reduce(
         match,
@@ -86,12 +102,31 @@ export function simulate({
     }
     if (!applied) throw new Error("SIM_NO_LEGAL_ACTION");
   }
+  timing?.(botMs);
   return {
     seed,
     seats,
     first: firstSeat,
     rulesetVersion: match.rulesetVersion,
     commands: match.revision,
+    history: match.series?.history,
+    metrics: {
+      correct: match.events.filter((e) => e.correct && e.type.includes("GUESS")).length,
+      predictions: match.events.filter((e) => e.type === "PREDICTION").length,
+      hits: match.events.filter((e) => e.type === "PREDICTION" && e.correct).length,
+      reveals: match.events.filter((e) => e.type === "normal" || e.type === "penalty").length,
+      skips: match.events.filter((e) => e.type === "SKIP").length,
+      stolen: match.events.reduce(
+        (n, e, i) =>
+          n +
+          (e.type === "SCORE" && e.ticks! < 0 && match.events[i + 1]?.type !== "SKIP"
+            ? -e.ticks!
+            : 0),
+        0,
+      ),
+      positive: match.events.reduce((n, e) => n + Math.max(0, e.ticks ?? 0), 0),
+    },
+
     winners: match.result.winners,
     reason: match.result.reason,
     guesses: match.events.filter((e) => e.type === "GUESS_RULE" || e.type === "FINAL_GUESS").length,

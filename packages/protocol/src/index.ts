@@ -20,6 +20,7 @@ const empty = z.object({}).strict();
 const duration = z.number().int().min(1000).max(600000);
 export const roomSettings = z
   .object({
+    version: z.enum(["0.1.0", "0.2.0"]).optional(),
     maxPlayers: z.number().int().min(2).max(4),
     timers: z
       .object({
@@ -58,6 +59,9 @@ export const command = z.discriminatedUnion("type", [
   game("PREVIEW_RULE", z.object({ source }).strict()),
   game("LOCK_RULE", z.object({ source }).strict()),
   game("EXCHANGE", z.object({ cardIds: z.array(id).max(5) }).strict()),
+  game("KEEP", z.object({ cardIds: z.array(id).max(10), starter: slot.optional() }).strict()),
+  game("END_TURN", empty),
+  game("FORFEIT_SET", empty),
   game("FINISH_EXCHANGE", empty),
   game("PLAY", z.object({ cardId: id }).strict()),
   game("SKIP", empty),
@@ -81,6 +85,7 @@ export interface LobbyState {
   revision: number;
   matchId: string | null;
   maxPlayers: number;
+  version?: Settings["version"];
   timers: Settings["timers"];
   selfSeat: number;
   ownerSeat: number | null;

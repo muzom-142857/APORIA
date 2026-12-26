@@ -5,6 +5,7 @@ test("모바일 터치로 카드 교환·수식 수정·봇전 완주", async ({
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await page.goto("/");
   await page.getByRole("button", { name: /봇과 연습/ }).tap();
+  await page.getByLabel("경기 방식").selectOption("0.1.0");
   await page.getByLabel("플레이어 이름").fill("모바일");
   await page.getByRole("combobox", { name: "인원", exact: true }).selectOption("2");
   await button("로비 열기").tap();

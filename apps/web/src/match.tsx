@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Clock3, LockKeyhole, Trophy, History, PenLine, ScrollText } from "lucide-react";
 import type { Client, Table } from "./client.ts";
 import { api } from "./client.ts";
-import { Dialog, ticks } from "./common.tsx";
+import { matchPoints, Dialog, ticks } from "./common.tsx";
 import { Editor, Guess } from "./editor.tsx";
 import { TableScene, HandTitle } from "./table.tsx";
 import { lastTransfer } from "./table-effects.ts";
 import { useTableMotion } from "./motion.ts";
 const phaseText = {
+  KEEP: "카드 유지",
   EXCHANGE: "카드 교환",
   RULE_BUILD: "규칙 작성",
   TURN_DECIDE: "차례 결정",
@@ -33,6 +34,12 @@ function Timer({ deadline }: { deadline: number | null }) {
 function Log({ events, names }: { events: Table["pub"]["events"]; names: string[] }) {
   const label = (e: (typeof events)[number]) => {
     switch (e.type) {
+      case "SET_END":
+        return e.value + "세트 종료";
+      case "SET_START":
+        return e.value + "세트 시작";
+      case "FORFEIT_SET":
+        return "세트 포기";
       case "normal":
         return `${e.index}항 · ${e.value} 공개`;
       case "penalty":
@@ -74,7 +81,8 @@ function Log({ events, names }: { events: Table["pub"]["events"]; names: string[
 function Hand({ client, t }: { client: Client; t: Table }) {
   const [ids, setIds] = useState<string[]>([]);
   const legal = t.self.legalActions,
-    exchange = legal.includes("EXCHANGE"),
+    keep = legal.includes("KEEP"),
+    exchange = legal.includes("EXCHANGE") || keep,
     play = legal.includes("PLAY");
   const hand = t.self.hand.slice().sort((a, b) => a.value - b.value || a.id.localeCompare(b.id));
   const selected = ids.filter((id) => hand.some((c) => c.id === id));
@@ -90,7 +98,20 @@ function Hand({ client, t }: { client: Client; t: Table }) {
             : "교환 완료 · 다른 참가자를 기다립니다."}
         </p>
       )}
-      {t.self.rule && (
+      {t.pub.phase === "KEEP" && (
+        <p>
+          {keep
+            ? "유지 " +
+              selected.length +
+              "/" +
+              t.pub.series!.keep +
+              "장 · " +
+              (20 - selected.length) +
+              "장 보충 예정"
+            : "다른 참가자의 선택을 기다립니다."}
+        </p>
+      )}
+      {t.self.rule && t.pub.phase !== "KEEP" && (
         <p>
           <LockKeyhole size={14} /> <code>{t.self.rule.source}</code> · 다음 항{" "}
           <strong>{t.self.nextValue ?? "소진"}</strong>
@@ -115,7 +136,8 @@ function Hand({ client, t }: { client: Client; t: Table }) {
                 }
                 className={"number-card " + (match ? "matches " : "") + (pressed ? "picked" : "")}
                 disabled={
-                  !(exchange || (play && match)) || (exchange && !pressed && selected.length >= 5)
+                  !(exchange || (play && match)) ||
+                  (exchange && !pressed && selected.length >= (keep ? t.pub.series!.keep : 5))
                 }
                 aria-label={`카드 ${c.value}${match ? " · 다음 항" : ""}`}
                 aria-pressed={pressed}
@@ -136,7 +158,12 @@ function Hand({ client, t }: { client: Client; t: Table }) {
         </div>
       </div>
       <div className="buttons">
-        {exchange && (
+        {keep && (
+          <button className="primary" onClick={() => client.send("KEEP", { cardIds: selected })}>
+            {selected.length ? selected.length + "장 유지" : "모두 반환"} 후 보충
+          </button>
+        )}
+        {exchange && !keep && (
           <>
             <button
               disabled={!selected.length}
@@ -172,6 +199,12 @@ function Actions({ client, t }: { client: Client; t: Table }) {
           {t.pub.phase === "PREDICT_WINDOW" ? " · 예측 접수 중" : ""}
         </p>
       )}
+      {t.pub.phase === "FINAL_DEDUCTION" && t.pub.series && (
+        <p>
+          비공개 동시 추론 · 정답 +{t.pub.series.success}점 · 오답 {t.pub.series.failure}점 · 포기
+          0점
+        </p>
+      )}
       {me.submitted && <p role="status">제출 완료</p>}
       {legal.includes("PREDICT") && (
         <form
@@ -198,6 +231,19 @@ function Actions({ client, t }: { client: Client; t: Table }) {
       <div className="buttons">
         {legal.includes("PASS_PREDICTION") && (
           <button onClick={() => client.send("PASS_PREDICTION", {})}>예측 포기</button>
+        )}
+        {legal.includes("END_TURN") && (
+          <button onClick={() => client.send("END_TURN", {})}>한 장으로 차례 마치기</button>
+        )}
+        {legal.includes("FORFEIT_SET") && (
+          <button
+            onClick={() => {
+              if (window.confirm("이번 세트를 최하위로 마치고 순위 보상을 포기할까요?"))
+                void client.send("FORFEIT_SET", {});
+            }}
+          >
+            세트 포기
+          </button>
         )}
         {legal.includes("SKIP") && (
           <button onClick={() => client.send("SKIP", {})}>
@@ -241,17 +287,60 @@ export function MatchScreen({ client, t }: { client: Client; t: Table }) {
   const root = useRef<HTMLDivElement>(null);
   const [writing, setWriting] = useState(false),
     [journal, setJournal] = useState(false);
-  const transfers = useMemo(() => lastTransfer(p.events), [p.events]);
+  useEffect(() => {
+    if (p.phase !== "RULE_BUILD") setWriting(false);
+  }, [p.phase]);
+  const transfers = useMemo(
+    () => lastTransfer(p.events.slice(p.events.findLastIndex((e) => e.type === "SET_START") + 1)),
+    [p.events],
+  );
   useTableMotion(root, t);
   return (
     <div ref={root} className="game-room" data-revision={p.revision}>
       <div className="page-title">
         <div>
           <span className="room-code">친선 테이블 / {r.joinCode}</span>
+          {p.series && (
+            <p className="aggregate">
+              세트 {p.series.number}/{p.series.sets} · 라운드 {p.series.round}/{p.series.rounds} ·
+              선공 {names[p.series.first]}
+            </p>
+          )}
           <h1>{phaseText[p.phase]}</h1>
         </div>
         <Timer deadline={p.deadline} />
       </div>
+      {p.series && p.series.history.length > 0 && (
+        <details
+          className="set-ledger"
+          key={p.series.number + "-" + p.phase}
+          open={p.phase === "KEEP" || !!p.result}
+        >
+          <summary>세트별 순위 · {p.series.history.length}세트 완료</summary>
+          {p.series.history.map((h, index) => (
+            <p key={index}>
+              {index + 1}세트 ·{" "}
+              {h.ranking
+                .flatMap((group, k) =>
+                  group.map(
+                    (i) =>
+                      1 +
+                      h.ranking.slice(0, k).flat().length +
+                      "위 " +
+                      names[i] +
+                      " (" +
+                      ticks(h.scores[i]) +
+                      "점, 매치 " +
+                      (h.points[i] > 0 ? "+" : "") +
+                      matchPoints(h.points[i]) +
+                      ")",
+                  ),
+                )
+                .join(" · ")}
+            </p>
+          ))}
+        </details>
+      )}
       {p.result && (
         <section className="panel result">
           <Trophy />
@@ -310,7 +399,7 @@ export function MatchScreen({ client, t }: { client: Client; t: Table }) {
       </div>
       {!p.result && (
         <div className="player-station">
-          <Hand client={client} t={t} />
+          <Hand key={p.series?.number + "-" + (p.phase === "KEEP")} client={client} t={t} />
           {p.phase === "RULE_BUILD" && !t.self.rule && (
             <button className="primary" onClick={() => setWriting(true)}>
               <PenLine size={16} />
@@ -329,7 +418,7 @@ export function MatchScreen({ client, t }: { client: Client; t: Table }) {
         </button>
         {!p.result && t.self.legalActions.includes("RESIGN") && (
           <button className="quiet" onClick={() => setResign(true)}>
-            기권하기
+            매치 기권하기
           </button>
         )}
       </div>

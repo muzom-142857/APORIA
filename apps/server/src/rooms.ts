@@ -1,6 +1,6 @@
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { deal } from "@aporia/game-engine/deal";
-import { defaults, playerView, type Action } from "@aporia/game-engine";
+import { v02, defaults, playerView, type Action } from "@aporia/game-engine";
 import { decideIsolated } from "@aporia/bot/worker";
 import { runIsolated } from "@aporia/sequence/worker";
 import type { Input, LobbyInput, Settings, Ack } from "@aporia/protocol";
@@ -85,7 +85,7 @@ function lobby(next: Active, g: Guest, input: LobbyInput, now: number) {
     case "START_MATCH":
       need(g.id === r.owner && r.seats.every((s) => s?.ready), "NOT_READY");
       next.match = deal(r.seats.length, now, {
-        ...defaults,
+        ...(r.settings.version === "0.2.0" ? v02(r.seats.length) : defaults),
         durations: { ...defaults.durations, ...r.settings.timers },
       });
       r.matchId = randomUUID();

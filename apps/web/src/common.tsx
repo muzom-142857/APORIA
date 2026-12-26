@@ -48,10 +48,32 @@ export function ticks(n: number) {
     r = a % 6;
   return (n < 0 ? "−" : "") + (w || !r ? String(w) : "") + ["", "⅙", "⅓", "½", "⅔", "⅚"][r];
 }
+export function matchPoints(n: number) {
+  const sign = n < 0 ? "−" : "",
+    a = Math.abs(n),
+    whole = Math.floor(a / 12),
+    r = a % 12;
+  if (!r) return sign + whole;
+  const d = [6, 4, 3, 2, 1].find((i) => r % i === 0)!;
+  return sign + (whole ? whole + " " : "") + r / d + "/" + 12 / d;
+}
 export function Rules() {
   return (
     <div className="rules">
       <p>각자 받은 숫자 카드로 비밀 수열을 만들고, 상대보다 먼저 규칙을 읽어내세요.</p>
+      <h3>세트전 · v0.2</h3>
+      <p>
+        2·4인은 4세트, 3인은 3세트입니다. 세트마다 선공이 돌아갑니다. 첫 10항을 정하고 6라운드 동안
+        8항까지 진행합니다. 한 차례에 최대 두 장을 한 장씩 내며 각각 예측을 받습니다. 적중자는 공개
+        보상의 두 배를 나눠 갖고, 오답자는 다음 항을 무득점 공개합니다. 생략은 1점, 3점 순으로
+        차감됩니다.
+      </p>
+      <p>
+        세트 종료 시 순위에 따라 2인은 2·0점, 3인은 3·1·0점, 4인은 4·2·1·0점을 받습니다. 최종 추론은
+        성공 +2점, 실패 −2점입니다. 남은 패를 최대 10장 유지해 다음 세트로 넘어갑니다. 누적 점수가
+        가장 높은 사람이 승리합니다.
+      </p>
+      <h3>단판 · v0.1</h3>
       <ol>
         <li>
           <b>교환과 규칙 작성</b>

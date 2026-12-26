@@ -113,8 +113,9 @@ export function useTableMotion(root: RefObject<HTMLDivElement | null>, t: Table)
       };
       void flight.finished.then(remove, remove);
     }
-    if (!prev) {
-      if (t.initialDeal)
+    const redeal = prev && prev.pub.series?.number !== t.pub.series?.number;
+    if (!prev || redeal) {
+      if (t.initialDeal || redeal)
         for (let round = 0; round < 3; round++)
           for (const s of t.pub.seats)
             fly("back", deck, seat(s.id), "", (round * t.pub.seats.length + s.id) * 40);

@@ -19,6 +19,7 @@ const timerLabels = {
 };
 type Mode = (typeof modes)[number]["key"];
 export function Home({ client }: { client: Client }) {
+  const [version, setVersion] = useState<"0.1.0" | "0.2.0">("0.2.0");
   const [mode, setMode] = useState<Mode | null>(null),
     [name, setName] = useState(localStorage.getItem("aporia.name") ?? "");
   const [code, setCode] = useState(""),
@@ -69,6 +70,7 @@ export function Home({ client }: { client: Client }) {
             onSubmit={(e) => {
               e.preventDefault();
               const settings: Settings = {
+                version,
                 maxPlayers: size,
                 botConfig: Array(mode === "bot" ? size - 1 : bots).fill(level),
                 timers: Object.fromEntries(Object.entries(timers).map(([k, v]) => [k, v * 1000])),
@@ -104,6 +106,16 @@ export function Home({ client }: { client: Client }) {
               </label>
             ) : (
               <>
+                <label>
+                  경기 방식
+                  <select
+                    value={version}
+                    onChange={(e) => setVersion(e.target.value === "0.1.0" ? "0.1.0" : "0.2.0")}
+                  >
+                    <option value="0.2.0">세트전 · v0.2</option>
+                    <option value="0.1.0">단판 · v0.1</option>
+                  </select>
+                </label>
                 <div className="form-row">
                   <label>
                     인원

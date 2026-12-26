@@ -14,6 +14,8 @@ export interface Decision {
 
 export function fallback(view: PlayerView): Action | null {
   const legal = view.self.legalActions;
+  if (legal.includes("KEEP")) return { type: "KEEP", ids: [] };
+  if (legal.includes("END_TURN")) return { type: "END_TURN" };
   if (legal.includes("FINISH_EXCHANGE")) return { type: "FINISH_EXCHANGE" };
   if (legal.includes("LOCK_RULE"))
     return {
@@ -94,6 +96,22 @@ export function decide(view: PlayerView, options: Options): Decision {
   const token = view.public.token;
   const legal = view.self.legalActions;
   const safe = () => ({ token, action: fallback(view) });
+  const series = view.public.series;
+  if (series && legal.includes("KEEP")) {
+    const hand = view.self.hand;
+    const value = (n: number) => hand.filter((c) => Math.abs(c.value - n) <= 4).length;
+    return {
+      token,
+      action: {
+        type: "KEEP",
+        ids: [...hand]
+          .sort((a, b) => value(b.value) - value(a.value))
+          .slice(0, series.keep)
+          .map((c) => c.id),
+        starter: series.choice === view.self.id ? view.self.id : undefined,
+      },
+    };
+  }
   if (!budget || !legal.length) return safe();
   if (legal.includes("EXCHANGE") || legal.includes("LOCK_RULE")) {
     const best = design(view, options.difficulty, options.seed, budget);
@@ -116,6 +134,14 @@ export function decide(view: PlayerView, options: Options): Decision {
         if (!model || s.entries.filter((e) => e.value !== undefined).length < 2) return false;
         const deficit = (s.scoreTicks - self.scoreTicks) / 6;
         const threshold = profile.guess - (deficit > 0 ? Math.min(0.2, 0.08 + deficit * 0.008) : 0);
+        if (series && final) {
+          const behind = series.totals[view.self.id] < Math.max(...series.totals);
+          const risk = behind && series.number === series.sets ? 0.1 : 0;
+          return (
+            model.ruleP >=
+            Math.max(-series.failure / (series.success - series.failure), threshold - risk)
+          );
+        }
         return deficit > 0 && model.ruleP >= threshold;
       })
       .sort((a, b) => b.s.scoreTicks - a.s.scoreTicks)[0];
@@ -135,7 +161,9 @@ export function decide(view: PlayerView, options: Options): Decision {
       const competitors = view.public.seats.filter(
         (s) => s.status === "active" && s.id !== view.public.turn,
       ).length;
-      const prize = (model.rate * view.public.rules.stealMultiplier) / Math.max(1, competitors);
+      const prize =
+        (series?.first === view.self.id ? series.bonus * model.rate : 0) +
+        (model.rate * view.public.rules.stealMultiplier) / Math.max(1, competitors);
       const held = view.self.hand.some((c) => String(c.value) === view.self.nextValue);
       const costs = view.public.rules.skipCosts;
       const penalty = held
@@ -149,7 +177,7 @@ export function decide(view: PlayerView, options: Options): Decision {
   if (legal.includes("END_SEQUENCE") && view.self.rule) {
     const costs = view.public.rules.skipCosts;
     const path = plan(
-      view.self.rule.vector,
+      view.self.rule.vector.slice(0, view.public.rules.limit),
       view.self.hand.map((c) => c.value),
       view.self.rule.rate,
       costs,
@@ -168,7 +196,7 @@ export function decide(view: PlayerView, options: Options): Decision {
           if (legal.includes("SKIP")) {
             const used = costs.length - self.skipsLeft;
             const after = plan(
-              view.self.rule.vector,
+              view.self.rule.vector.slice(0, view.public.rules.limit),
               view.self.hand.map((c) => c.value),
               view.self.rule.rate,
               costs,

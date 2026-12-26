@@ -18,7 +18,7 @@ function problem(e: unknown) {
 }
 export function Vector({ items }: { items: string[] }) {
   return (
-    <ol className="vector" aria-label="23항 수열">
+    <ol className="vector" aria-label={items.length + "항 수열"}>
       {items.map((v, i) => (
         <li key={i}>
           <small>{i + 1}항</small>
@@ -44,7 +44,8 @@ export function Editor({ client, t }: { client: Client; t: Table }) {
       let skips = 0,
         points = 0,
         stopped = false;
-      const labels = p.vector.map((v) => {
+      const labels = p.vector.map((v, index) => {
+        if (index >= (rules.limit ?? 23)) return "검증용";
         if (stopped || !pool.length) return "종료 이후";
         const i = pool.indexOf(v);
         if (i >= 0) {
@@ -138,7 +139,7 @@ export function Editor({ client, t }: { client: Client; t: Table }) {
       </details>
       {result.vector ? (
         <>
-          <h3>23항 미리보기</h3>
+          <h3>{result.vector.length}항 미리보기</h3>
           <div className="metric-row">
             <span>
               복잡도 <b>{result.cost}</b>
@@ -208,11 +209,11 @@ export function Guess({ client, t, close }: { client: Client; t: Table; close: (
     [sure, setSure] = useState(false);
   const valid = useMemo(() => {
     try {
-      return { vector: hypothesis(source) };
+      return { vector: hypothesis(source, t.pub.rules.terms) };
     } catch (e) {
       return { error: problem(e) };
     }
-  }, [source]);
+  }, [source, t.pub.rules.terms]);
   return (
     <Dialog title="규칙 추론" close={close}>
       <label>
@@ -239,7 +240,9 @@ export function Guess({ client, t, close }: { client: Client; t: Table; close: (
       {valid.vector ? <Vector items={valid.vector} /> : <p>{valid.error}</p>}
       <label className="check">
         <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} />
-        오답이면 탈락할 수 있음을 확인했습니다.
+        {t.pub.series
+          ? "오답 시 누적 점수에서 " + Math.abs(t.pub.series.failure) + "점을 잃습니다."
+          : "오답이면 탈락할 수 있음을 확인했습니다."}
       </label>
       <button
         className="primary wide"

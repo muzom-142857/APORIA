@@ -2,6 +2,8 @@ import type { MatchInput } from "@aporia/protocol";
 import type { Action } from "@aporia/game-engine";
 export function action(input: Exclude<MatchInput, { type: "RESYNC" | "PREVIEW_RULE" }>): Action {
   switch (input.type) {
+    case "KEEP":
+      return { type: "KEEP", ids: input.payload.cardIds, starter: input.payload.starter };
     case "EXCHANGE":
       return { type: input.type, ids: input.payload.cardIds };
     case "PLAY":

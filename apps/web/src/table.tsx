@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Compass, Eclipse, Feather, Mountain, Crown, Layers3 } from "lucide-react";
-import { Dialog, ticks } from "./common.tsx";
+import { matchPoints, Dialog, ticks } from "./common.tsx";
 import { Vector } from "./editor.tsx";
 import type { Table } from "./client.ts";
 
@@ -37,7 +37,10 @@ export function Felt() {
 export function TableScene({ t, names }: { t: Table; names: string[] }) {
   const [detail, setDetail] = useState<number | null>(null),
     p = t.pub;
-  const cards = p.events.filter((e) => e.type === "normal" || e.type === "penalty").slice(-3);
+  const cards = p.events
+    .slice(p.events.findLastIndex((e) => e.type === "SET_START") + 1)
+    .filter((e) => e.type === "normal" || e.type === "penalty")
+    .slice(-3);
   const s = detail === null ? null : p.seats[detail];
   return (
     <section className="table-stage" aria-label="카드 테이블">
@@ -62,13 +65,15 @@ export function TableScene({ t, names }: { t: Table; names: string[] }) {
         )}
         {!cards.length && (
           <span className="center-hint">
-            {p.phase === "EXCHANGE"
-              ? "교환할 카드를 선택하세요"
-              : p.phase === "RULE_BUILD"
-                ? "비밀 규칙을 작성하세요"
-                : p.turn !== null
-                  ? names[p.turn] + "의 차례"
-                  : "최종 추론"}
+            {p.phase === "KEEP"
+              ? "다음 세트에 쓸 카드를 고르세요"
+              : p.phase === "EXCHANGE"
+                ? "교환할 카드를 선택하세요"
+                : p.phase === "RULE_BUILD"
+                  ? "비밀 규칙을 작성하세요"
+                  : p.turn !== null
+                    ? names[p.turn] + "의 차례"
+                    : "최종 추론"}
           </span>
         )}
       </div>
@@ -115,8 +120,12 @@ export function TableScene({ t, names }: { t: Table; names: string[] }) {
               {own && <small>나</small>}
             </strong>
             <span className="seat-balance">
+              {p.series ? "세트 " : ""}
               {ticks(seat.scoreTicks)}점<span> · {seat.handCount}장</span>
             </span>
+            {p.series && (
+              <span className="aggregate">누적 {matchPoints(p.series.totals[seat.id])}점</span>
+            )}
             {status && <em>{status}</em>}
             {latest && (
               <span className="terms">

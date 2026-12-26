@@ -131,3 +131,6 @@ pnpm test:e2e
 ### 인터넷에 배포하기
 
 실시간 경기 서버와 PostgreSQL을 한 대의 Linux 서버에서 운영하는 절차는 [HTTPS 배포 안내](docs/DEPLOYMENT.md)에 있다.
+
+## v0.2 세트전
+방 생성 시 세트전 또는 기존 단판을 선택한다. [변경 이력](CHANGELOG.md) · [시뮬레이션 재현 명령과 결과](docs/BALANCE_REPORT_V02.md)

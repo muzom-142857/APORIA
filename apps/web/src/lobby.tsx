@@ -15,7 +15,9 @@ export function Lobby({ client }: { client: Client }) {
     <div className="lobby-room">
       <div className="page-title">
         <div>
-          <span className="room-code">친선 테이블</span>
+          <span className="room-code">
+            {r.version === "0.2.0" ? "세트전 · v0.2" : "단판 · v0.1"}
+          </span>
           <h1>대기실</h1>
         </div>
         <button className="quiet" onClick={() => client.send("LEAVE_ROOM", {})}>

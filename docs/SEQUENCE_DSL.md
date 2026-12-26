@@ -82,3 +82,6 @@ evaluate(ast, length=23) → string[] (정규 십진 정수)
 equivalent(aVector,bVector) → boolean
 preview(ast, ownHand) → private {vector,cost,rate,playablePrefix,skipPlan}
 미리보기의 skipPlan은 특정 정책의 추천(보유 카드를 우선, 없으면 생략); 플레이어가 전략적으로 보유한 항을 생략할 수 있어 최적성을 보장하지 않는다. 규칙 확정 시 적어도 첫 항 카드가 패에 존재해야 한다. 가설은 손패 확인하지 않는다.
+
+## v0.2
+CONFIRMED 정수·유리수 AST 평가와 등록 문법을 유지한다. 단판은 23항, 세트전은 처음 10항 전체가 정의되고 일치해야 한다. 9·10항은 게임 중 진행하지 않는다. CANDIDATE 등록 상한 10. EXPERIMENTAL 상한 8/12 및 분기 추가 1/2는 기존 AST 비용 외에 if 포함 식 전체에 한 번 적용한다.

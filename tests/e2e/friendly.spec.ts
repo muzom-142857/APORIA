@@ -27,9 +27,10 @@ async function players(browser: Browser, n: number) {
   await Promise.all(pages.map((p) => p.goto("/")));
   return { pages, errors, close: () => Promise.all(contexts.map((c) => c.close())) };
 }
-async function setup(pages: Page[], size: number, bot = false) {
+async function setup(pages: Page[], size: number, bot = false, series = false) {
   const [host] = pages;
   await host.getByRole("button", { name: bot ? /봇과 연습/ : /방 만들기/ }).click();
+  await host.getByLabel("경기 방식").selectOption(series ? "0.2.0" : "0.1.0");
   await host.getByLabel("플레이어 이름").fill("호스트");
   await host.getByRole("combobox", { name: "인원", exact: true }).selectOption(String(size));
   await button(host, "로비 열기").click();
@@ -239,6 +240,45 @@ test("점화식 편집과 즉시 규칙 추론", async ({ browser }) => {
     await expect(friend.getByRole("heading", { name: "호스트 우승" })).toBeVisible();
     await expect(friend.locator("html")).toHaveAttribute("data-seen-deduction", "yes");
     await expect(friend.locator("html")).toHaveAttribute("data-seen-elimination", "yes");
+  } finally {
+    await close();
+  }
+});
+
+test("세트전 · 4세트 유지, 재접속, 누적 순위와 전체 리플레이", async ({ browser }, info) => {
+  const { pages, close, errors } = await players(browser, 2);
+  try {
+    await setup(pages, 2, false, true);
+    for (let set = 1; set <= 4; set++) {
+      for (const p of pages) {
+        await expect(p.locator(".number-card")).toHaveCount(20);
+        await button(p, "교환 완료").click();
+      }
+      for (const p of pages) await lock(p);
+      for (let i = 0; i < 2; i++) {
+        const p = await active(pages, /^수열 종료$/);
+        await button(p, "수열 종료").click();
+        await button(p, "종료 확정").click();
+        await expect(button(p, "수열 종료")).toHaveCount(0);
+      }
+      for (const p of pages) await button(p, "최종 추론 포기").click();
+      if (set === 4) break;
+      const [host, friend] = pages;
+      await expect(host.getByRole("heading", { name: "카드 유지" })).toBeVisible();
+      await host.locator(".number-card").first().click();
+      await button(host, "1장 유지 후 보충").click();
+      await expect(host.getByText(/다른 참가자의 선택/)).toBeVisible();
+      if (set === 1) {
+        await host.reload();
+        await expect(host.getByText(/다른 참가자의 선택/)).toBeVisible();
+        await friend.screenshot({ path: info.outputPath("keep.png"), fullPage: true });
+      }
+      await button(friend, "모두 반환 후 보충").click();
+    }
+    await expect(pages[0].getByText(/4세트 완료/)).toBeVisible();
+    await button(pages[0], "리플레이 보기").click();
+    await expect(pages[0].getByRole("dialog").getByText(/세트 종료/)).toHaveCount(4);
+    expect(errors).toEqual([]);
   } finally {
     await close();
   }

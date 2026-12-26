@@ -1,4 +1,4 @@
-import { parseRule, validateAst, evaluate, RuleError } from "@aporia/sequence";
+import { parseRule, registrationCost, evaluate, RuleError } from "@aporia/sequence";
 import type { PlayerView } from "@aporia/game-engine";
 import { plan } from "./plan.ts";
 
@@ -122,10 +122,10 @@ export function* search(
     seen.add(source);
     try {
       const ast = parseRule(source);
-      const cost = validateAst(ast, "REGISTER", rules.maxCost);
+      const cost = registrationCost(ast, rules);
       const rate = rules.rewardBands.find(([limit]) => cost <= limit)?.[1];
       if (rate === undefined) continue;
-      const vector = evaluate(ast);
+      const vector = evaluate(ast, rules.terms);
       const key = rate + ":" + vector.join(",");
       if (variants.has(key)) continue;
       variants.add(key);
@@ -142,7 +142,12 @@ export function design(view: PlayerView, difficulty: Difficulty, seed: number, b
   const top: { score: number; source: string; keep: Set<string> }[] = [];
   for (const candidate of search(hand, difficulty, seed, budget, rules)) {
     if (!hand.some((v) => String(v) === candidate.vector[0])) continue;
-    const path = plan(candidate.vector, hand, candidate.rate, rules.skipCosts);
+    const path = plan(
+      candidate.vector.slice(0, rules.limit),
+      hand,
+      candidate.rate,
+      rules.skipCosts,
+    );
     const score = path.gain + 0.02 * candidate.cost;
     if (top.length === 3 && score <= top[2].score) continue;
     const keep = new Set<string>();

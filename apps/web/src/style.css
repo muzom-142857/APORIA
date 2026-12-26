@@ -1387,3 +1387,25 @@ summary {
   .editor-submit button { width: 100%; min-height: 44px; }
   dialog:has(.segmented) input { font-size: 16px; }
 }
+
+.aggregate, .set-ledger summary {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.set-ledger {
+  margin: 12px auto 24px;
+  text-align: center;
+  font-size: 14px;
+}
+.set-ledger[open] p:last-child {
+  animation: settlement .6s ease-out;
+}
+@keyframes settlement {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (max-width: 580px) {
+  .table-stage:has(.aggregate) { margin-block: 26px; }
+  .table-seat .aggregate { font-size: 11px; }
+}

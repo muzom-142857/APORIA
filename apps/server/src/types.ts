@@ -52,6 +52,7 @@ export function lobbyView(r: Room, session: string): LobbyState {
     joinCode: r.code,
     revision: r.revision,
     matchId: r.matchId,
+    version: r.settings.version,
     maxPlayers: r.settings.maxPlayers,
     timers: r.settings.timers,
     selfSeat: seatOf(r, session),
