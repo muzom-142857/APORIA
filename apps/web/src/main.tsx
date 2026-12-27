@@ -1,4 +1,5 @@
 import { msg, errorText, useLocale } from "./i18n.ts";
+import { Quick } from "./quick.tsx";
 import { createRoot } from "react-dom/client";
 import { useState, useLayoutEffect } from "react";
 import { BookOpen, Compass, Radio } from "lucide-react";
@@ -52,7 +53,11 @@ function App() {
           </p>
         )}
         {!client.room ? (
-          <Home client={client} />
+          client.quick ? (
+            <Quick client={client} state={client.quick} />
+          ) : (
+            <Home client={client} />
+          )
         ) : (
           <fieldset disabled={client.busy || !client.connected} aria-label={msg("controls")}>
             {client.room.matchId ? (

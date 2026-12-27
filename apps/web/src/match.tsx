@@ -294,8 +294,18 @@ export function MatchScreen({ client, t }: { client: Client; t: Table }) {
       <div className="page-title">
         <div>
           <span className="room-code">
-            {p.rulesetVersion === "0.3.0" ? msg("experimentalBadge") : msg("friendly")} /{" "}
-            {r.joinCode}
+            {r.quick ? (
+              r.quick === "ai" ? (
+                msg("practice")
+              ) : (
+                msg("startedQuick")
+              )
+            ) : (
+              <>
+                {p.rulesetVersion === "0.3.0" ? msg("experimentalBadge") : msg("friendly")} /{" "}
+                {r.joinCode}
+              </>
+            )}
           </span>
           {p.series && (
             <p className="aggregate">
@@ -368,7 +378,11 @@ export function MatchScreen({ client, t }: { client: Client; t: Table }) {
             ))}
           </ol>
           <div className="buttons">
-            {r.ownerSeat === r.selfSeat ? (
+            {r.quick ? (
+              <button className="primary" onClick={client.home}>
+                {msg("goHome")}
+              </button>
+            ) : r.ownerSeat === r.selfSeat ? (
               <button className="primary" onClick={() => client.send("RETURN_LOBBY", {})}>
                 {msg("rematch")}
               </button>

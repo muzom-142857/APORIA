@@ -206,9 +206,11 @@ it("4인 소켓 권한 분리·동시 예측·영속 ACK·재시작·리플레�
   );
   expect(answers.every((a) => a.ok)).toBe(true);
   await expect.poll(() => people[0].state.public.phase).toBe("TURN_DECIDE");
-  await Promise.all(people.map((c) =>
-    expect.poll(() => c.state.public.seats.filter((s) => s.hits === 1)).toHaveLength(3),
-  ));
+  await Promise.all(
+    people.map((c) =>
+      expect.poll(() => c.state.public.seats.filter((s) => s.hits === 1)).toHaveLength(3),
+    ),
+  );
   time += 600000;
   const synced = await game(people[0], match, "RESYNC", { lastEventSeq: 0 });
   expect(synced.ok).toBe(true);
@@ -279,4 +281,79 @@ it("저장 트랜잭션 실패 후 같은 요청으로 정확히 한 번 재시�
   } finally {
     store.db.transaction = original;
   }
+});
+
+it("public queue restores FIFO, rolls back failed starts and protects seats", async () => {
+  const [ca, cb, cc] = await Promise.all([guest(), guest(), guest()]);
+  const ta = randomUUID(),
+    tb = randomUUID();
+  const quick = (c: Client, type: string, ticket?: string, offer?: string) =>
+    c.socket.timeout(3000).emitWithAck("QUICK", { type, ticket, offer });
+  const first = await connect(ca);
+  await Promise.all([quick(first, "JOIN", ta), quick(first, "JOIN", ta)]);
+  expect((await app.rooms.quickStats()).requests).toBe(1);
+  await app.close();
+  await open();
+  const [a, b, c] = await Promise.all([connect(ca), connect(cb), connect(cc)]);
+  let offer = "",
+    room = "",
+    code = "",
+    match = "";
+  a.socket.on("QUICK_STATE", (s) => {
+    offer = s.offer ?? "";
+  });
+  a.socket.on("LOBBY_STATE", (s) => {
+    room = s.roomId;
+    code = s.joinCode;
+    match = s.matchId;
+  });
+  await quick(a, "SYNC");
+  await quick(b, "JOIN", tb);
+  await expect.poll(() => offer).toBeTruthy();
+  await quick(a, "ACCEPT", ta, offer);
+  time += 15000;
+  await app.rooms.wake("quick");
+  expect((await store.readQueue())?.entries.map((t) => t.ticket)).toEqual([ta]);
+  const fresh = randomUUID();
+  await quick(b, "JOIN", fresh);
+  await expect.poll(() => offer).toBeTruthy();
+  await quick(a, "ACCEPT", ta, offer);
+  const write = store.writeQueue;
+  store.writeQueue = async () => {
+    throw new Error("queue transaction failed");
+  };
+  try {
+    expect((await quick(b, "ACCEPT", fresh, offer)).ok).toBe(false);
+  } finally {
+    store.writeQueue = write;
+  }
+  expect((await app.rooms.quickStats()).started).toBe(0);
+  await Promise.all([quick(b, "ACCEPT", fresh, offer), quick(b, "ACCEPT", fresh, offer)]);
+  await expect.poll(() => match).toBeTruthy();
+  expect((await app.rooms.quickStats()).started).toBe(1);
+  expect(
+    (await fetch(base + "/api/rooms/" + code, { headers: { cookie: cc, origin } })).status,
+  ).toBe(404);
+  expect((await lobby(c, room, "JOIN_ROOM", { joinCode: code })).ok).toBe(false);
+  await quick(a, "JOIN", randomUUID());
+  expect((await store.readQueue())?.entries).toHaveLength(0);
+  await expect.poll(() => a.state.self?.hand.length).toBe(20);
+  expect((await game(a, match, "FINISH_EXCHANGE")).ok).toBe(true);
+  expect((await game(b, match, "FINISH_EXCHANGE")).ok).toBe(true);
+  await expect.poll(() => a.state.public.phase).toBe("RULE_BUILD");
+  const tc = randomUUID();
+  await quick(c, "JOIN", tc);
+  await quick(c, "AI", tc);
+  expect((await app.rooms.quickStats()).aiRate).toBe(0);
+  time += 15000;
+  await quick(c, "AI", tc);
+  await expect.poll(() => c.state.self?.hand.length).toBe(20);
+  expect((await app.rooms.quickStats()).aiRate).toBe(0.25);
+}, 15000);
+it("rejects matchmaking during a private match and limits queue spam", async () => {
+  const { people } = await start(2);
+  const join = () =>
+    people[0].socket.timeout(3000).emitWithAck("QUICK", { type: "JOIN", ticket: randomUUID() });
+  for (let i = 0; i < 8; i++) expect((await join()).code).toBe("MATCH_STARTED");
+  expect((await join()).code).toBe("RATE_LIMIT");
 });

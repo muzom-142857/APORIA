@@ -1,12 +1,13 @@
 import { msg, errorText } from "./i18n.ts";
 import { HomeTable } from "./table.tsx";
 import { useState } from "react";
-import { Plus, ArrowUpRight, ArrowRight, Hash, Bot } from "lucide-react";
+import { Users, Plus, ArrowUpRight, ArrowRight, Hash, Bot } from "lucide-react";
 import type { Settings } from "@aporia/protocol";
 import type { Client } from "./client.ts";
 import { Dialog } from "./common.tsx";
 const modes = () =>
   [
+    { key: "quick", label: msg("quickMatch"), icon: Users },
     { key: "create", label: msg("create"), icon: Plus },
     { key: "join", label: msg("join"), icon: Hash },
     { key: "bot", label: msg("practice"), icon: Bot },
@@ -52,7 +53,7 @@ export function Home({ client }: { client: Client }) {
           <div className="salon-options">
             {modes().map(({ key, label, icon: Icon }) => (
               <button
-                className={key === "create" ? "primary" : ""}
+                className={key === "quick" ? "primary" : ""}
                 key={key}
                 onClick={() => open(key)}
               >
@@ -78,7 +79,7 @@ export function Home({ client }: { client: Client }) {
               };
               void client.enter(
                 name.trim(),
-                mode === "join" ? code.trim().toUpperCase() : settings,
+                mode === "quick" ? null : mode === "join" ? code.trim().toUpperCase() : settings,
               );
             }}
           >
@@ -92,7 +93,9 @@ export function Home({ client }: { client: Client }) {
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
-            {mode === "join" ? (
+            {mode === "quick" ? (
+              <p>{msg("quickInfo")}</p>
+            ) : mode === "join" ? (
               <label>
                 {msg("invite")}{" "}
                 <input
@@ -189,7 +192,11 @@ export function Home({ client }: { client: Client }) {
             )}
             {client.error && <p role="alert">{errorText(client.error)}</p>}
             <button className="primary wide" disabled={client.busy || !name.trim()}>
-              {mode === "join" ? msg("enter") : msg("openLobby")}
+              {mode === "quick"
+                ? msg("searchMatch")
+                : mode === "join"
+                  ? msg("enter")
+                  : msg("openLobby")}
               <ArrowRight size={16} />
             </button>
           </form>

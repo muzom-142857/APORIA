@@ -1,3 +1,4 @@
+import type { Queue } from "./quick.ts";
 import { readFile } from "node:fs/promises";
 import { Pool } from "pg";
 import { playerView, type Match } from "@aporia/game-engine";
@@ -39,6 +40,9 @@ export class Store {
     this.db = db;
   }
   async migrate() {
+    await this.db.query(
+      "CREATE TABLE IF NOT EXISTS matchmaking(id integer primary key,data jsonb,completed integer default 0)",
+    );
     await this.db.query(
       await readFile(new URL("../migrations/001_initial.sql", import.meta.url), "utf8"),
     );
@@ -88,59 +92,91 @@ export class Store {
     return r as Pick<Receipt, "digest" | "ack"> | undefined;
   }
   async save(before: Active, next: Active, now: number, receipt?: Receipt) {
-    const { room: r, match: m } = next;
+    await this.db.transaction((db) => this.persist(db, before, next, now, receipt));
+  }
+  async readQueue() {
+    return (await this.db.query("SELECT data FROM matchmaking WHERE id=1")).rows[0]?.data as
+      | Queue
+      | undefined;
+  }
+  async completed() {
+    return Number(
+      (await this.db.query("SELECT completed FROM matchmaking WHERE id=1")).rows[0]?.completed ?? 0,
+    );
+  }
+  async writeQueue(q: Queue, now: number, a?: Active) {
     await this.db.transaction(async (db) => {
-      const update = await db.query(
-        "UPDATE rooms SET revision=$1,snapshot=$2,updated_at=$3 WHERE id=$4 AND revision=$5 RETURNING id",
-        [r.revision, JSON.stringify(r), now, r.id, before.room.revision],
+      await db.query(
+        "INSERT INTO matchmaking(id,data) VALUES(1,$1) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+        [JSON.stringify(q)],
       );
-      need(update.rows.length, "CONCURRENT_WRITE", 409);
-      if (m && (m.revision !== before.match?.revision || r.matchId !== before.room.matchId)) {
-        await db.query(
-          `INSERT INTO matches VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO UPDATE SET phase=excluded.phase,revision=excluded.revision,deadline=excluded.deadline,private_snapshot=excluded.private_snapshot,updated_at=excluded.updated_at`,
-          [
-            r.matchId,
-            r.id,
-            m.rulesetVersion,
-            m.phase,
-            m.revision,
-            m.deadline,
-            JSON.stringify(m),
-            now,
-          ],
-        );
-        if (r.matchId !== before.room.matchId)
-          for (const [i, s] of r.seats.entries()) {
-            need(s);
-            await db.query("INSERT INTO match_seats VALUES($1,$2,$3,$4,$5)", [
-              r.matchId,
-              i,
-              s.session,
-              s.difficulty ? "bot" : "human",
-              s.name,
-            ]);
-          }
-        const events = playerView(m, 0).public.events.slice(
-          r.matchId === before.room.matchId ? (before.match?.events.length ?? 0) : 0,
-        );
-        for (const e of events)
-          await db.query("INSERT INTO match_events VALUES($1,$2,$3,$4)", [
-            r.matchId,
-            e.seq,
-            JSON.stringify(e),
-            now,
-          ]);
-      }
-      if (receipt)
-        await db.query("INSERT INTO command_receipts VALUES($1,$2,$3,$4,$5,$6)", [
+      if (a) {
+        const r = a.room;
+        await db.query("INSERT INTO rooms VALUES($1,$2,$3,$4,$5)", [
           r.id,
-          receipt.scope,
-          receipt.session,
-          receipt.request,
-          receipt.digest,
-          JSON.stringify(receipt.ack),
+          r.code,
+          r.revision,
+          JSON.stringify(r),
+          now,
         ]);
+        await this.persist(db, { room: { ...r, matchId: null }, match: null }, a, now);
+      }
     });
+  }
+  private async persist(db: SQL, before: Active, next: Active, now: number, receipt?: Receipt) {
+    const { room: r, match: m } = next;
+    if (r.quick === "human" && m?.result && !before.match?.result && m.result.reason !== "survivor")
+      await db.query("UPDATE matchmaking SET completed=completed+1 WHERE id=1");
+    const update = await db.query(
+      "UPDATE rooms SET revision=$1,snapshot=$2,updated_at=$3 WHERE id=$4 AND revision=$5 RETURNING id",
+      [r.revision, JSON.stringify(r), now, r.id, before.room.revision],
+    );
+    need(update.rows.length, "CONCURRENT_WRITE", 409);
+    if (m && (m.revision !== before.match?.revision || r.matchId !== before.room.matchId)) {
+      await db.query(
+        `INSERT INTO matches VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO UPDATE SET phase=excluded.phase,revision=excluded.revision,deadline=excluded.deadline,private_snapshot=excluded.private_snapshot,updated_at=excluded.updated_at`,
+        [
+          r.matchId,
+          r.id,
+          m.rulesetVersion,
+          m.phase,
+          m.revision,
+          m.deadline,
+          JSON.stringify(m),
+          now,
+        ],
+      );
+      if (r.matchId !== before.room.matchId)
+        for (const [i, s] of r.seats.entries()) {
+          need(s);
+          await db.query("INSERT INTO match_seats VALUES($1,$2,$3,$4,$5)", [
+            r.matchId,
+            i,
+            s.session,
+            s.difficulty ? "bot" : "human",
+            s.name,
+          ]);
+        }
+      const events = playerView(m, 0).public.events.slice(
+        r.matchId === before.room.matchId ? (before.match?.events.length ?? 0) : 0,
+      );
+      for (const e of events)
+        await db.query("INSERT INTO match_events VALUES($1,$2,$3,$4)", [
+          r.matchId,
+          e.seq,
+          JSON.stringify(e),
+          now,
+        ]);
+    }
+    if (receipt)
+      await db.query("INSERT INTO command_receipts VALUES($1,$2,$3,$4,$5,$6)", [
+        r.id,
+        receipt.scope,
+        receipt.session,
+        receipt.request,
+        receipt.digest,
+        JSON.stringify(receipt.ack),
+      ]);
   }
   async replay(id: string, session: string) {
     const {

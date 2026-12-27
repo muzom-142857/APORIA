@@ -80,6 +80,8 @@ export type Settings = z.infer<typeof roomSettings>;
 export type Ack = { requestId: string; revision: number; matchId?: string };
 
 export interface LobbyState {
+  quickTicket?: string;
+  quick?: "human" | "ai";
   roomId: string;
   joinCode: string;
   revision: number;
@@ -96,3 +98,23 @@ export interface LobbyState {
     ready: boolean;
   } | null)[];
 }
+
+export const quickCommand = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("JOIN"), ticket: id }).strict(),
+  z.object({ type: z.literal("SYNC") }).strict(),
+  z.object({ type: z.literal("ACCEPT"), ticket: id, offer: id }).strict(),
+  z.object({ type: z.literal("CANCEL"), ticket: id }).strict(),
+  z.object({ type: z.literal("AI"), ticket: id }).strict(),
+]);
+export type QuickCommand = z.infer<typeof quickCommand>;
+export type QuickState =
+  | { status: "connecting"; ticket: string }
+  | { status: "cancelled"; reason: "timeout" | "cancel" | "expired" | "failed" }
+  | {
+      status: "searching" | "found" | "accepting";
+      ticket: string;
+      joined: number;
+      now: number;
+      offer?: string;
+      deadline?: number;
+    };

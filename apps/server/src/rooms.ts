@@ -17,7 +17,12 @@ import {
 } from "./types.ts";
 import { action } from "./action-input.ts";
 import { apply } from "@aporia/server/actions";
-type RoomStore = Pick<Store, "load" | "create" | "save" | "receipt" | "prune">;
+import { emptyQueue, advanceQueue, metrics, nextDeadline, view } from "./quick.ts";
+import type { QuickState, QuickCommand } from "@aporia/protocol";
+type RoomStore = Pick<
+  Store,
+  "readQueue" | "writeQueue" | "completed" | "load" | "create" | "save" | "receipt" | "prune"
+>;
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const grace = 60000;
@@ -27,12 +32,24 @@ function human(g: Guest): Seat {
 function bot(d: NonNullable<Seat["difficulty"]>, i: number): Seat {
   return { session: null, name: `봇 ${i + 1}`, difficulty: d, ready: true, disconnectAt: null };
 }
+function newRoom(g: Guest, settings: Settings, seats: Room["seats"]): Room {
+  return {
+    id: randomUUID(),
+    code: Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join(""),
+    owner: g.id,
+    revision: 0,
+    matchId: null,
+    settings,
+    seats,
+  };
+}
 function reset(r: Room) {
   for (const s of r.seats) if (s?.session) s.ready = false;
 }
 function lobby(next: Active, g: Guest, input: LobbyInput, now: number) {
   const r = next.room,
     i = seatOf(r, g.id);
+  need(!r.quick, "FORBIDDEN", 403);
   if (input.type === "JOIN_ROOM") {
     need(input.payload.joinCode === r.code && r.owner, "NOT_FOUND", 404);
     if (i >= 0) return;
@@ -118,8 +135,10 @@ export class Rooms {
       this.index(state);
       if (state.room.owner) await this.wake(state.room.id);
     }
+    await this.restoreQueue();
   }
   async wake(id: string) {
+    if (id === "quick") return this.quick();
     await this.serial(id, async () => {
       await this.catchup(id, this.now());
       this.schedule(this.get(id));
@@ -139,6 +158,92 @@ export class Rooms {
         } else this.schedule(a);
       });
     }
+    await this.restoreQueue();
+  }
+  private queue = emptyQueue();
+  quickNotify: (id: string, state: QuickState) => void = () => {};
+  private async restoreQueue() {
+    this.queue = (await this.store.readQueue()) ?? emptyQueue();
+    await this.quick();
+  }
+  async quickStats() {
+    return metrics(this.queue, await this.store.completed());
+  }
+  private playing(id: string) {
+    return this.forGuest(id).find((a) => a.match && !a.match.result);
+  }
+  private armQueue(retry = false) {
+    const due = retry ? this.now() + 1500 : nextDeadline(this.queue);
+    clearTimeout(this.timers.get("quick"));
+    this.timers.delete("quick");
+    if (this.stopped) return;
+    if (this.onDeadline) this.onDeadline("quick", Number.isFinite(due) ? due : null);
+    else if (Number.isFinite(due))
+      this.timers.set(
+        "quick",
+        setTimeout(() => void this.quick().catch(() => {}), Math.max(1, due - this.now())).unref(),
+      );
+  }
+  async quick(g?: Guest, input?: QuickCommand) {
+    await this.serial("quick", async () => {
+      const now = this.now();
+      if (g) {
+        need(g.expires > now, "UNAUTHENTICATED");
+        const active = this.playing(g.id);
+        if (active) {
+          need(active.room.quick, "MATCH_STARTED");
+          const ticket = active.room.quickTickets?.[seatOf(active.room, g.id)];
+          if (ticket) this.quickNotify(g.id, { status: "connecting", ticket });
+          this.notify(active);
+          return;
+        }
+      }
+      const old = this.queue,
+        q = structuredClone(old);
+      const { start, notices } = advanceQueue(q, this.online, now, g, input);
+      let a: Active | undefined;
+      if (start.length) {
+        const host = start[0],
+          ai = start.length === 1;
+        const room = newRoom(
+          host,
+          { maxPlayers: 2, version: "0.2.0", timers: {}, botConfig: ai ? ["Normal"] : [] },
+          start.map((x) => ({ ...human(x), ready: true })),
+        );
+        room.quickTickets = start.map((x) => old.entries.find((t) => t.guest.id === x.id)!.ticket);
+        if (ai) room.seats.push(bot("Normal", 1));
+        a = { room, match: null };
+        lobby(
+          a,
+          host,
+          { type: "START_MATCH", requestId: randomUUID(), roomId: room.id, payload: {} },
+          now,
+        );
+        room.quick = ai ? "ai" : "human";
+      }
+      if (JSON.stringify(old) !== JSON.stringify(q)) {
+        try {
+          await this.store.writeQueue(q, now, a);
+        } catch (e) {
+          this.armQueue(true);
+          throw e;
+        }
+        this.queue = q;
+      }
+      this.armQueue();
+      if (a) {
+        this.index(a);
+        this.schedule(a);
+        for (const [i, guest] of start.entries())
+          this.quickNotify(guest.id, { status: "connecting", ticket: a.room.quickTickets![i] });
+        this.notify(a);
+      }
+      for (const [id, state] of notices) this.quickNotify(id, state);
+      const prior = new Map(old.entries.map((t) => [t.guest.id, t]));
+      for (const t of q.entries)
+        if (g?.id === t.guest.id || JSON.stringify(prior.get(t.guest.id)) !== JSON.stringify(t))
+          this.quickNotify(t.guest.id, view(t, now));
+    });
   }
   private index(a: Active) {
     this.live.set(a.room.id, a);
@@ -150,8 +255,10 @@ export class Rooms {
     need(a?.room.owner, "NOT_FOUND", 404);
     return a;
   }
-  byCode(code: string) {
-    return this.get(this.codes.get(code) ?? "");
+  byCode(code: string, session = "") {
+    const a = this.get(this.codes.get(code) ?? "");
+    need(!a.room.quick || seatOf(a.room, session) >= 0, "NOT_FOUND", 404);
+    return a;
   }
   forGuest(id: string) {
     return [...this.live.values()].filter((a) => a.room.owner && seatOf(a.room, id) >= 0);
@@ -163,15 +270,7 @@ export class Rooms {
       seats[i + 1] = bot(d, i + 1);
     });
     for (let n = 0; n < 8; n++) {
-      const room: Room = {
-        id: randomUUID(),
-        code: Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join(""),
-        owner: g.id,
-        revision: 0,
-        matchId: null,
-        settings,
-        seats,
-      };
+      const room = newRoom(g, settings, seats);
       if (await this.store.create(room, this.now())) {
         this.index({ room, match: null });
         return room;
@@ -287,6 +386,8 @@ export class Rooms {
   async presence(session: string, connected: boolean) {
     if (connected) this.online.add(session);
     else this.online.delete(session);
+    if (this.queue.entries.some((t) => t.guest.id === session) || this.queues.has("quick"))
+      await this.quick();
     const now = this.now();
     await Promise.all(
       this.forGuest(session).map((a) =>
@@ -305,6 +406,11 @@ export class Rooms {
     );
   }
   async dispatch(g: Guest, input: Input, at = this.now()) {
+    if (input.type === "START_MATCH")
+      return this.serial("quick", () => this.dispatchRoom(g, input, at));
+    return this.dispatchRoom(g, input, at);
+  }
+  private async dispatchRoom(g: Guest, input: Input, at: number) {
     const scope = "roomId" in input ? input.roomId : input.matchId;
     const id = "roomId" in input ? scope : this.matches.get(scope);
     if (!id) {
@@ -328,6 +434,14 @@ export class Rooms {
       const current = this.get(id),
         next = structuredClone(current);
       let revision = current.room.revision + 1;
+      if (input.type === "START_MATCH")
+        for (const s of current.room.seats)
+          if (s?.session)
+            need(
+              !this.queue.entries.some((t) => t.guest.id === s.session) &&
+                !this.playing(s.session)?.room.quick,
+              "NOT_READY",
+            );
       if ("roomId" in input) lobby(next, g, input, at);
       else {
         const m = current.match,

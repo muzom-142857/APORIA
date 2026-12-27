@@ -1,5 +1,13 @@
 import { DurableObject } from "cloudflare:workers";
-import { command, roomSettings, sessionInput, code, id } from "../packages/protocol/src/index.ts";
+import type { Queue } from "../apps/server/src/quick.ts";
+import {
+  quickCommand,
+  command,
+  roomSettings,
+  sessionInput,
+  code,
+  id,
+} from "../packages/protocol/src/index.ts";
 import { playerView } from "../packages/game-engine/src/index.ts";
 import { Rooms } from "../apps/server/src/rooms.ts";
 import {
@@ -41,6 +49,31 @@ class Storage {
       .toArray()
       .map((row) => JSON.parse(String(row.data)));
   }
+  async readQueue() {
+    const row = this.sql.exec("SELECT data FROM matchmaking WHERE id=1").toArray()[0];
+    return row ? (JSON.parse(String(row.data)) as Queue) : undefined;
+  }
+  async completed() {
+    return Number(
+      this.sql.exec("SELECT completed FROM matchmaking WHERE id=1").toArray()[0]?.completed ?? 0,
+    );
+  }
+  async writeQueue(q: Queue, now: number, a?: Active) {
+    this.state.storage.transactionSync(() => {
+      this.sql.exec(
+        "INSERT INTO matchmaking(id,data) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+        JSON.stringify(q),
+      );
+      if (a)
+        this.sql.exec(
+          "INSERT INTO rooms VALUES(?,?,?,?)",
+          a.room.id,
+          a.room.code,
+          JSON.stringify(a),
+          now,
+        );
+    });
+  }
   async create(room: Room, now: number) {
     return (
       this.sql.exec(
@@ -72,6 +105,13 @@ class Storage {
         now,
         r.id,
       );
+      if (
+        r.quick === "human" &&
+        next.match?.result &&
+        !before.match?.result &&
+        next.match.result.reason !== "survivor"
+      )
+        this.sql.exec("UPDATE matchmaking SET completed=completed+1 WHERE id=1");
       if (next.match?.result && !before.match?.result)
         this.sql.exec("INSERT INTO archive VALUES(?,?,?)", r.matchId, JSON.stringify(next), now);
       if (receipt)
@@ -140,8 +180,9 @@ export class Arena extends DurableObject<Env> {
         return;
       }
       for (const ws of sockets) {
-        const guest = ws.deserializeAttachment() as Guest;
-        if (guest.expires <= Date.now()) ws.close(1008);
+        const guest = ws.deserializeAttachment() as Guest & { pong?: number };
+        if (guest.expires <= Date.now() || Date.now() - (guest.pong ?? Date.now()) > 45000)
+          ws.close(1008);
         else if (ws.readyState === 1) ws.send("2");
       }
     }, 25000);
@@ -151,11 +192,18 @@ export class Arena extends DurableObject<Env> {
     this.store = new Storage(ctx);
     this.rooms = new Rooms(this.store);
     this.store.sql.exec(`
+      CREATE TABLE IF NOT EXISTS matchmaking(id INTEGER PRIMARY KEY,data TEXT,completed INTEGER DEFAULT 0);
       CREATE TABLE IF NOT EXISTS guests(token TEXT PRIMARY KEY,data TEXT,updated INTEGER);
       CREATE TABLE IF NOT EXISTS rooms(id TEXT PRIMARY KEY,code TEXT UNIQUE,data TEXT,updated INTEGER);
       CREATE TABLE IF NOT EXISTS receipts(scope TEXT,guest TEXT,request TEXT,data TEXT,updated INTEGER,PRIMARY KEY(scope,guest,request));
       CREATE TABLE IF NOT EXISTS archive(id TEXT PRIMARY KEY,data TEXT,updated INTEGER);
     `);
+    this.rooms.quickNotify = (id, s) => {
+      for (const ws of ctx.getWebSockets()) {
+        const g = ws.deserializeAttachment();
+        if (g?.ready && g.expires > Date.now() && g.id === id) send(ws, "QUICK_STATE", s);
+      }
+    };
     this.rooms.notify = (a, previous) => {
       for (const ws of ctx.getWebSockets()) {
         const g = ws.deserializeAttachment() as (Guest & { ready: boolean }) | null;
@@ -166,6 +214,7 @@ export class Arena extends DurableObject<Env> {
       }
     };
     this.rooms.onDeadline = (key, due) => {
+      if (this.deadlines.get(key) === (due ?? undefined)) return;
       if (due === null) this.deadlines.delete(key);
       else this.deadlines.set(key, due);
       this.arm();
@@ -173,7 +222,9 @@ export class Arena extends DurableObject<Env> {
     ctx.blockConcurrencyWhile(async () => {
       const online = ctx
         .getWebSockets()
-        .map((ws) => ws.deserializeAttachment()?.id)
+        .map((ws) => ws.deserializeAttachment())
+        .filter((g) => g?.ready && g.expires > Date.now())
+        .map((g) => g.id)
         .filter(Boolean);
       if (online.length) this.startHeartbeat();
       await this.rooms.resume(await this.store.load(), online);
@@ -246,7 +297,7 @@ export class Arena extends DurableObject<Env> {
       }
       if (path.startsWith("/api/rooms/"))
         return Response.json(
-          lobbyView(this.rooms.byCode(code.parse(path.slice(11))).room, guest.id),
+          lobbyView(this.rooms.byCode(code.parse(path.slice(11)), guest.id).room, guest.id),
         );
       const replay = path.match(/^\/api\/matches\/([^/]+)\/replay$/);
       if (replay) {
@@ -272,7 +323,7 @@ export class Arena extends DurableObject<Env> {
         const [client, ws] = Object.values(new WebSocketPair());
         this.ctx.acceptWebSocket(ws);
         this.startHeartbeat();
-        ws.serializeAttachment({ ...guest, ready: false });
+        ws.serializeAttachment({ ...guest, ready: false, pong: Date.now() });
         ws.send(
           "0" +
             JSON.stringify({
@@ -301,7 +352,10 @@ export class Arena extends DurableObject<Env> {
       for (const a of this.rooms.forGuest(g.id)) snapshot(ws, g, a);
       return;
     }
-    if (msg === "3") return;
+    if (msg === "3") {
+      ws.serializeAttachment({ ...g, pong: Date.now() });
+      return;
+    }
     if (msg === "41") return ws.close(1000);
     const packet = msg.match(/^42(\d*)(\[.*\])$/);
     if (!packet || !g.ready) return;
@@ -312,6 +366,14 @@ export class Arena extends DurableObject<Env> {
     try {
       this.limit("cmd:" + g.id, 240);
       const [event, raw] = JSON.parse(packet[2]);
+      if (event === "QUICK") {
+        this.limit("quick:" + g.id, 40);
+        const input = quickCommand.parse(raw);
+        if (input.type === "JOIN") this.limit("queue:" + g.id, 8);
+        await this.rooms.quick(g, input);
+        reply(true, {});
+        return;
+      }
       need(event === "COMMAND");
       const input = command.parse(raw);
       if (input.type === "PREVIEW_RULE") this.limit("preview:" + g.id, 20);
@@ -327,7 +389,13 @@ export class Arena extends DurableObject<Env> {
     if (
       !this.ctx
         .getWebSockets()
-        .some((other) => other !== ws && other.deserializeAttachment()?.id === g.id)
+        .some(
+          (other) =>
+            other !== ws &&
+            other.readyState === 1 &&
+            other.deserializeAttachment()?.ready &&
+            other.deserializeAttachment()?.id === g.id,
+        )
     )
       await this.rooms.presence(g.id, false);
   }

@@ -145,3 +145,7 @@ pnpm test:e2e
 APORIA supports English and Korean. Use the language button at the top of the page or in a dialog to switch at any time. Your choice stays in this browser. You can play together in different languages.
 
 처음에는 한국어 브라우저에서 한국어로, 그 외에는 영어로 표시합니다. 화면 상단이나 대화상자에서 언어를 변경하면 이 브라우저에 저장됩니다. [현지화 구조](docs/UI_DESIGN.md)
+
+## 공개 빠른 대전
+
+한국어·영어 게스트가 같은 대기열에서 1대1로 만날 수 있습니다. [매칭 정책, 지표 및 로컬 검증](docs/MATCHMAKING.md)

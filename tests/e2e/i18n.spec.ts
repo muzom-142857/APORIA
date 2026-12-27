@@ -28,7 +28,7 @@ test("English fallback, persistence and four-seat mobile practice", async ({ bro
   });
   try {
     await p.goto("/");
-    await expect(button(p, "Practice vs Bots")).toBeVisible();
+    await expect(button(p, "Play vs AI")).toBeVisible();
     await english(p);
     await p.screenshot({ path: info.outputPath("home.png") });
     await button(p, "Change language").tap();
@@ -39,7 +39,7 @@ test("English fallback, persistence and four-seat mobile practice", async ({ bro
     await expect(p.getByText("Predict and Steal Points")).toBeVisible();
     await english(p);
     await button(p, "Close").tap();
-    await button(p, "Practice vs Bots").tap();
+    await button(p, "Play vs AI").tap();
     await p.getByLabel("Player name").fill("Raven");
     await p.getByRole("combobox", { name: "Players", exact: true }).selectOption("4");
     await p.getByLabel("Bot difficulty").selectOption("Easy");
@@ -64,7 +64,7 @@ test("English and Korean clients share a full experimental set match", async ({
   const b = await browser.newPage({ locale: "ko-KR", viewport: { width: 390, height: 800 } });
   try {
     await Promise.all([a.goto("/"), b.goto("/")]);
-    await button(a, "Create Room").click();
+    await button(a, "Private Room").click();
     await a.getByLabel("Player name").fill("Raven");
     await a.getByLabel("Game mode").selectOption("0.3.0");
     await a.getByRole("combobox", { name: "Players", exact: true }).selectOption("2");

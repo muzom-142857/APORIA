@@ -2,7 +2,7 @@ import { web } from "./web.ts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { Server, type Socket } from "socket.io";
-import { command, roomSettings, sessionInput, code, id } from "@aporia/protocol";
+import { quickCommand, command, roomSettings, sessionInput, code, id } from "@aporia/protocol";
 import { playerView, DomainError } from "@aporia/game-engine";
 import { RuleError } from "@aporia/sequence";
 import { Rooms } from "./rooms.ts";
@@ -74,7 +74,12 @@ export async function createServerApp(store: Store, options: Options) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
-    if (req.method === "GET" && (path === "/" || path.startsWith("/assets/")) && await web(path,res)) return;
+    if (
+      req.method === "GET" &&
+      (path === "/" || path.startsWith("/assets/")) &&
+      (await web(path, res))
+    )
+      return;
     if (path === "/health" && req.method === "GET") {
       await store.db.query("SELECT 1");
       send(res, 200, { ok: true });
@@ -119,7 +124,7 @@ export async function createServerApp(store: Store, options: Options) {
       code.safeParse(parts[3]).success
     ) {
       limit("lookup:" + guest.id, 40);
-      send(res, 200, lobbyView(rooms.byCode(parts[3]).room, guest.id));
+      send(res, 200, lobbyView(rooms.byCode(parts[3], guest.id).room, guest.id));
       return;
     }
     if (
@@ -186,10 +191,14 @@ export async function createServerApp(store: Store, options: Options) {
     if (view.public.result)
       socket.emit("MATCH_FINISHED", { ...common, result: view.public.result });
   }
+  rooms.quickNotify = (id, state) => {
+    for (const socket of users.get(id) ?? []) socket.emit("QUICK_STATE", state);
+  };
   rooms.notify = (a, previous) => {
     for (const seat of previous?.room.seats ?? []) {
       if (seat?.session && seatOf(a.room, seat.session) < 0)
-        for (const socket of users.get(seat.session) ?? []) socket.emit("LOBBY_LEFT", {roomId:a.room.id});
+        for (const socket of users.get(seat.session) ?? [])
+          socket.emit("LOBBY_LEFT", { roomId: a.room.id });
     }
     for (const s of a.room.seats)
       if (s?.session)
@@ -227,6 +236,18 @@ export async function createServerApp(store: Store, options: Options) {
       if (!existing.size) {
         users.delete(g.id);
         if (!closing) void rooms.presence(g.id, false).catch(() => {});
+      }
+    });
+    socket.on("QUICK", async (raw, ack) => {
+      try {
+        limit("quick:" + g.id, 40);
+        const parsed = quickCommand.safeParse(raw);
+        need(parsed.success, "INVALID_INPUT");
+        if (parsed.data.type === "JOIN") limit("queue:" + g.id, 8);
+        await rooms.quick(g, parsed.data);
+        if (typeof ack === "function") ack({ ok: true });
+      } catch (e) {
+        if (typeof ack === "function") ack({ ok: false, code: failure(e).code });
       }
     });
     socket.on("COMMAND", async (raw, callback) => {

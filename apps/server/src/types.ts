@@ -14,6 +14,8 @@ export interface Seat {
   disconnectAt: number | null;
 }
 export interface Room {
+  quickTickets?: string[];
+  quick?: "human" | "ai";
   id: string;
   code: string;
   owner: string | null;
@@ -49,6 +51,8 @@ export function seatOf(r: Room, session: string) {
 export function lobbyView(r: Room, session: string): LobbyState {
   return {
     roomId: r.id,
+    quick: r.quick,
+    quickTicket: r.quickTickets?.[seatOf(r, session)],
     joinCode: r.code,
     revision: r.revision,
     matchId: r.matchId,

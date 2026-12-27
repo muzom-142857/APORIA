@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import type { PlayerView } from "@aporia/game-engine";
-import type { LobbyState, Input, Settings } from "@aporia/protocol";
+import type { QuickState, QuickCommand, LobbyState, Input, Settings } from "@aporia/protocol";
 
 type Wire = { matchId: string; revision: number; phaseToken: number };
 type Public = PlayerView["public"] & Wire;
@@ -36,6 +36,15 @@ export function useGame() {
   const active = useRef<LobbyState | null>(null),
     pair = useRef<Table | null>(null),
     locked = useRef(false);
+  const marker = "aporia.quick";
+  const [quick, setQuick] = useState<QuickState | { status: "connecting" } | null>(() =>
+    sessionStorage.getItem(marker) ? { status: "connecting" } : null,
+  );
+  const offset = useRef(0);
+  function clearQuick() {
+    sessionStorage.removeItem(marker);
+    setQuick(null);
+  }
   const saved = "aporia.room";
   function select(r: LobbyState | null) {
     if (active.current?.matchId !== r?.matchId) {
@@ -58,8 +67,30 @@ export function useGame() {
       pair.current = null;
       setTable(null);
     };
-    const on = () => setConnected(true);
+    const on = () => {
+      setConnected(true);
+      if (sessionStorage.getItem(marker))
+        void queueCommand({ type: "SYNC" }).catch((e) => {
+          if (e.message === "MATCH_STARTED") clearQuick();
+          setError(e.message);
+        });
+    };
+    const update = (s: QuickState) => {
+      if (!sessionStorage.getItem(marker)) return;
+      if (s.status === "cancelled") sessionStorage.removeItem(marker);
+      else {
+        if (s.status !== "connecting") offset.current = Date.now() - s.now;
+        sessionStorage.setItem(marker, s.ticket);
+      }
+      setQuick(s);
+    };
     const lobby = (r: LobbyState) => {
+      if (r.quickTicket && r.quickTicket === sessionStorage.getItem(marker)) {
+        dealFor = r.matchId;
+        select(r);
+        clearQuick();
+        return;
+      }
       if (r.roomId === active.current?.roomId && r.revision >= active.current.revision) {
         if (!active.current.matchId && r.matchId) dealFor = r.matchId;
         select(r);
@@ -89,6 +120,7 @@ export function useGame() {
     const unavailable = (cause: Error) => {
       if (cause.message === "UNAUTHENTICATED") {
         select(null);
+        clearQuick();
         setError("UNAUTHENTICATED");
       }
     };
@@ -104,6 +136,7 @@ export function useGame() {
         });
     };
     socket
+      .on("QUICK_STATE", update)
       .on("MATCH_EVENT", gap)
       .on("LOBBY_LEFT", removed)
       .on("connect_error", unavailable)
@@ -113,6 +146,7 @@ export function useGame() {
       .on("STATE_PUBLIC", pub)
       .on("STATE_SELF", self);
     const code = sessionStorage.getItem(saved);
+    if (!code && sessionStorage.getItem(marker)) socket.connect();
     if (code)
       void api<LobbyState>("/api/rooms/" + encodeURIComponent(code))
         .then((r) => {
@@ -133,6 +167,7 @@ export function useGame() {
     return () => {
       alive = false;
       socket
+        .off("QUICK_STATE", update)
         .off("MATCH_EVENT", gap)
         .off("LOBBY_LEFT", removed)
         .off("connect_error", unavailable)
@@ -169,7 +204,18 @@ export function useGame() {
       });
     if (!ack.ok) throw new Error(ack.code ?? "INTERNAL");
   }
-  async function enter(name: string, settings: Settings | string) {
+  async function queueCommand(input: QuickCommand) {
+    if (!socket.connected) throw new Error("OFFLINE");
+    const ack = await socket
+      .timeout(6000)
+      .emitWithAck("QUICK", input)
+      .catch(() => {
+        socket.disconnect().connect();
+        throw new Error("TIMEOUT");
+      });
+    if (!ack.ok) throw new Error(ack.code ?? "INTERNAL");
+  }
+  async function enter(name: string, settings: Settings | string | null) {
     await task(async () => {
       const g = await api<{ name: string }>("/api/session", { name });
       localStorage.setItem("aporia.name", g.name);
@@ -190,6 +236,18 @@ export function useGame() {
           const timer = setTimeout(failure, 6000);
           socket.once("connect", success).once("connect_error", failure).connect();
         });
+      if (settings === null) {
+        const ticket = crypto.randomUUID();
+        sessionStorage.setItem(marker, ticket);
+        setQuick({ status: "connecting" });
+        try {
+          await queueCommand({ type: "JOIN", ticket });
+        } catch (e) {
+          if (socket.connected) clearQuick();
+          throw e;
+        }
+        return;
+      }
       if (typeof settings !== "string") {
         select(await api<LobbyState>("/api/rooms", settings));
         return;
@@ -223,6 +281,23 @@ export function useGame() {
       await emit({ ...wire, type, payload });
       if (type === "LEAVE_ROOM") select(null);
     });
-  return { room, table, connected, busy, error, setError, enter, send, task };
+  return {
+    quick,
+    offset: offset.current,
+    home: () => {
+      clearQuick();
+      select(null);
+    },
+    queue: (input: QuickCommand) => task(() => queueCommand(input)),
+    room,
+    table,
+    connected,
+    busy,
+    error,
+    setError,
+    enter,
+    send,
+    task,
+  };
 }
 export type Client = ReturnType<typeof useGame>;
