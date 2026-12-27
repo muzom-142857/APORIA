@@ -1,23 +1,25 @@
+import { msg, errorText } from "./i18n.ts";
 import { HomeTable } from "./table.tsx";
 import { useState } from "react";
 import { Plus, ArrowUpRight, ArrowRight, Hash, Bot } from "lucide-react";
 import type { Settings } from "@aporia/protocol";
 import type { Client } from "./client.ts";
 import { Dialog } from "./common.tsx";
-const modes = [
-  { key: "create", label: "방 만들기", desc: "방을 열고 친구를 초대하세요.", icon: Plus },
-  { key: "join", label: "코드로 입장", desc: "초대 코드로 친구의 방에 합류하세요.", icon: Hash },
-  { key: "bot", label: "봇과 연습", desc: "난이도를 선택하고 혼자 플레이하세요.", icon: Bot },
-] as const;
-export const levels = { Easy: "쉬움", Normal: "보통", Hard: "어려움" };
-const timerLabels = {
-  EXCHANGE: "카드 교환",
-  RULE_BUILD: "규칙 작성",
-  TURN_DECIDE: "차례 결정",
-  PREDICT_WINDOW: "숫자 예측",
-  FINAL_DEDUCTION: "최종 추론",
-};
-type Mode = (typeof modes)[number]["key"];
+const modes = () =>
+  [
+    { key: "create", label: msg("create"), icon: Plus },
+    { key: "join", label: msg("join"), icon: Hash },
+    { key: "bot", label: msg("practice"), icon: Bot },
+  ] as const;
+export const levels = () => ({ Easy: msg("easy"), Normal: msg("normal"), Hard: msg("hard") });
+const timerLabels = () => ({
+  EXCHANGE: msg("exchange"),
+  RULE_BUILD: msg("build"),
+  TURN_DECIDE: msg("decide"),
+  PREDICT_WINDOW: msg("predictPhase"),
+  FINAL_DEDUCTION: msg("final"),
+});
+type Mode = ReturnType<typeof modes>[number]["key"];
 export function Home({ client }: { client: Client }) {
   const [version, setVersion] = useState<NonNullable<Settings["version"]>>("0.2.0");
   const [mode, setMode] = useState<Mode | null>(null),
@@ -25,7 +27,7 @@ export function Home({ client }: { client: Client }) {
   const [code, setCode] = useState(""),
     [size, setSize] = useState(2),
     [bots, setBots] = useState(0),
-    [level, setLevel] = useState<keyof typeof levels>("Normal");
+    [level, setLevel] = useState<keyof ReturnType<typeof levels>>("Normal");
   const [timers, setTimers] = useState({
     EXCHANGE: 120,
     RULE_BUILD: 240,
@@ -41,15 +43,14 @@ export function Home({ client }: { client: Client }) {
     <>
       <section className="salon">
         <div className="welcome">
-          <p className="room-code">2–4인 수열 전략 카드게임</p>
-          <h1>아포리아</h1>
+          <p className="room-code">{msg("tag")}</p>
+          <h1>{msg("title")}</h1>
           <p>
-            나의 규칙을 숨기고,
-            <br />
-            상대의 다음 수를 읽어내세요.
+            {msg("hook")} <br />
+            {msg("hookNext")}
           </p>
           <div className="salon-options">
-            {modes.map(({ key, label, icon: Icon }) => (
+            {modes().map(({ key, label, icon: Icon }) => (
               <button
                 className={key === "create" ? "primary" : ""}
                 key={key}
@@ -65,7 +66,7 @@ export function Home({ client }: { client: Client }) {
         <HomeTable />
       </section>
       {mode && (
-        <Dialog title={modes.find((m) => m.key === mode)!.label} close={() => setMode(null)}>
+        <Dialog title={modes().find((m) => m.key === mode)!.label} close={() => setMode(null)}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -82,49 +83,45 @@ export function Home({ client }: { client: Client }) {
             }}
           >
             <label>
-              플레이어 이름
+              {msg("playerName")}{" "}
               <input
                 required
                 maxLength={24}
                 value={name}
-                placeholder="사용할 이름"
+                placeholder={msg("nameHint")}
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
             {mode === "join" ? (
               <label>
-                초대 코드
+                {msg("invite")}{" "}
                 <input
                   required
                   minLength={8}
                   maxLength={8}
                   value={code}
                   pattern="[A-Z2-9]{8}"
-                  placeholder="8자리 코드"
+                  placeholder={msg("codeHint")}
                   onChange={(e) => setCode(e.target.value.toUpperCase())}
                 />
               </label>
             ) : (
               <>
                 <label>
-                  경기 방식
+                  {msg("format")}{" "}
                   <select
                     value={version}
                     onChange={(e) => setVersion(e.target.value as typeof version)}
                   >
-                    <option value="0.2.0">세트전 · v0.2</option>
-                    <option value="0.3.0">실험 세트전 · v0.3</option>
-                    <option value="0.1.0">단판 · v0.1</option>
+                    <option value="0.2.0">{msg("sets")}</option>
+                    <option value="0.3.0">{msg("experimental")}</option>
+                    <option value="0.1.0">{msg("classic")}</option>
                   </select>
                 </label>
-                {version === "0.3.0" && (
-                  <p className="aggregate">
-                    복잡도 10 이하 · 정상 공개마다 4점 · 예측 적중 시 총 8점 탈취
-                  </p>
-                )}
+                {version === "0.3.0" && <p className="aggregate">{msg("experimentalHint")}</p>}
                 <div className="form-row">
                   <label>
-                    인원
+                    {msg("playerCount")}{" "}
                     <select
                       value={size}
                       onChange={(e) => {
@@ -135,18 +132,18 @@ export function Home({ client }: { client: Client }) {
                     >
                       {[2, 3, 4].map((n) => (
                         <option key={n} value={n}>
-                          {n}인
+                          {msg("players", n)}
                         </option>
                       ))}
                     </select>
                   </label>
                   {mode === "create" && (
                     <label>
-                      봇 좌석
+                      {msg("bots")}{" "}
                       <select value={bots} onChange={(e) => setBots(+e.target.value)}>
                         {Array.from({ length: size }, (_, i) => (
                           <option key={i} value={i}>
-                            {i}명
+                            {msg("botCount", i)}
                           </option>
                         ))}
                       </select>
@@ -154,12 +151,14 @@ export function Home({ client }: { client: Client }) {
                   )}
                   {(mode === "bot" || bots > 0) && (
                     <label>
-                      봇 난이도
+                      {msg("difficulty")}{" "}
                       <select
                         value={level}
-                        onChange={(e) => setLevel(e.target.value as keyof typeof levels)}
+                        onChange={(e) =>
+                          setLevel(e.target.value as keyof ReturnType<typeof levels>)
+                        }
                       >
-                        {Object.entries(levels).map(([k, v]) => (
+                        {Object.entries(levels()).map(([k, v]) => (
                           <option value={k} key={k}>
                             {v}
                           </option>
@@ -169,11 +168,11 @@ export function Home({ client }: { client: Client }) {
                   )}
                 </div>
                 <details>
-                  <summary>단계별 제한 시간</summary>
+                  <summary>{msg("timers")}</summary>
                   <div className="form-row wrap">
                     {Object.entries(timers).map(([k, v]) => (
                       <label key={k}>
-                        {timerLabels[k as keyof typeof timers]} (초)
+                        {timerLabels()[k as keyof typeof timers]} {msg("secondsUnit")}{" "}
                         <input
                           type="number"
                           min="1"
@@ -188,9 +187,9 @@ export function Home({ client }: { client: Client }) {
                 </details>
               </>
             )}
-            {client.error && <p role="alert">{client.error}</p>}
+            {client.error && <p role="alert">{errorText(client.error)}</p>}
             <button className="primary wide" disabled={client.busy || !name.trim()}>
-              {mode === "join" ? "방 입장" : "로비 열기"}
+              {mode === "join" ? msg("enter") : msg("openLobby")}
               <ArrowRight size={16} />
             </button>
           </form>

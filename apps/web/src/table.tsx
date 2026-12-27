@@ -1,3 +1,4 @@
+import { msg } from "./i18n.ts";
 import { useState } from "react";
 import { Compass, Eclipse, Feather, Mountain, Crown, Layers3 } from "lucide-react";
 import { matchPoints, Dialog, ticks } from "./common.tsx";
@@ -43,10 +44,10 @@ export function TableScene({ t, names }: { t: Table; names: string[] }) {
     .slice(-3);
   const s = detail === null ? null : p.seats[detail];
   return (
-    <section className="table-stage" aria-label="카드 테이블">
+    <section className="table-stage" aria-label={msg("table")}>
       <Felt />
       <div className="community">
-        <div className="stock" aria-label="공용 덱">
+        <div className="stock" aria-label={msg("deck")}>
           <Compass />
         </div>
         {cards.map((c) => (
@@ -54,26 +55,27 @@ export function TableScene({ t, names }: { t: Table; names: string[] }) {
             <small>{names[c.seat!]}</small>
             <b>{c.value}</b>
             <em>
-              {c.index}항{c.type === "penalty" ? " · 무득점" : ""}
+              {msg("term", c.index)}
+              {c.type === "penalty" ? msg("noPtsSuffix") : ""}
             </em>
           </div>
         ))}
         {p.phase === "PREDICT_WINDOW" && (
-          <div className="pending-back" aria-label="공개 대기 카드">
+          <div className="pending-back" aria-label={msg("pending")}>
             <Compass />
           </div>
         )}
         {!cards.length && (
           <span className="center-hint">
             {p.phase === "KEEP"
-              ? "다음 세트에 쓸 카드를 고르세요"
+              ? msg("keepHint")
               : p.phase === "EXCHANGE"
-                ? "교환할 카드를 선택하세요"
+                ? msg("tradeHint")
                 : p.phase === "RULE_BUILD"
-                  ? "비밀 규칙을 작성하세요"
+                  ? msg("buildHint")
                   : p.turn !== null
-                    ? names[p.turn] + "의 차례"
-                    : "최종 추론"}
+                    ? msg("turn", names[p.turn])
+                    : msg("final")}
           </span>
         )}
       </div>
@@ -83,21 +85,21 @@ export function TableScene({ t, names }: { t: Table; names: string[] }) {
         const latest = seat.entries.at(-1);
         const status =
           seat.status === "eliminated"
-            ? "탈락"
+            ? msg("out")
             : seat.status === "ended"
-              ? "수열 종료"
+              ? msg("endedEvent")
               : p.turn === seat.id
-                ? "현재 차례"
+                ? msg("current")
                 : seat.submitted
-                  ? "제출함"
+                  ? msg("sent")
                   : p.phase === "RULE_BUILD"
                     ? seat.locked
-                      ? "잠금 완료"
-                      : "작성 중"
+                      ? msg("lockedShort")
+                      : msg("writing")
                     : p.phase === "EXCHANGE"
                       ? seat.exchangeDone
-                        ? "교환 완료"
-                        : `교환 ${seat.exchanged}장`
+                        ? msg("tradedShort")
+                        : msg("exchanged", seat.exchanged)
                       : "";
         return (
           <button
@@ -105,7 +107,7 @@ export function TableScene({ t, names }: { t: Table; names: string[] }) {
             key={seat.id}
             className={`score table-seat pos-${position} ${p.turn === seat.id ? "active-seat" : ""} ${seat.status}`}
             onClick={() => setDetail(seat.id)}
-            aria-label={names[seat.id] + " 좌석 기록"}
+            aria-label={msg("historyOf", names[seat.id])}
           >
             {!own && seat.handCount > 0 && (
               <span className="backs" aria-hidden="true">
@@ -116,48 +118,51 @@ export function TableScene({ t, names }: { t: Table; names: string[] }) {
             )}
             <Medal id={seat.id} />
             <strong>
-              {names[seat.id]}
-              {own && <small>나</small>}
+              <span className="seat-name">{names[seat.id]}</span>
+              {own && <small>{msg("you")}</small>}
             </strong>
             <span className="seat-balance">
-              {p.series ? "세트 " : ""}
-              {ticks(seat.scoreTicks)}점<span> · {seat.handCount}장</span>
+              {p.series ? msg("setPrefix") : ""}
+              {ticks(seat.scoreTicks)}
+              {msg("pts")}
+              <span className="seat-hand">{msg("seatHand", seat.handCount)}</span>
             </span>
             {p.series && (
-              <span className="aggregate">누적 {matchPoints(p.series.totals[seat.id])}점</span>
+              <span className="aggregate">
+                {msg("total")} {matchPoints(p.series.totals[seat.id])}
+                <span className="match-unit">{msg("pts")}</span>
+              </span>
             )}
             {status && <em>{status}</em>}
             {latest && (
               <span className="terms">
-                {latest.index}항 · {latest.kind === "skip" ? "생략" : latest.value}
-                {latest.kind === "penalty" ? " 무득점" : ""}
+                {msg("term", latest.index)} · {latest.kind === "skip" ? msg("skip") : latest.value}
+                {latest.kind === "penalty" ? msg("penaltySuffix") : ""}
               </span>
             )}
           </button>
         );
       })}
       {s && (
-        <Dialog title={names[s.id] + "의 좌석 기록"} close={() => setDetail(null)}>
-          <p>
-            점수 {ticks(s.scoreTicks)} · 남은 패 {s.handCount}장 · 생략 {s.skipsLeft}회
-          </p>
-          <p>
-            예측 적중 {s.hits} · 정상 공개 {s.normalReveals} · 무득점 {s.penaltyReveals}
-          </p>
+        <Dialog title={msg("detailOf", names[s.id])} close={() => setDetail(null)}>
+          <p>{msg("seatStats", ticks(s.scoreTicks), s.handCount, s.skipsLeft)}</p>
+          <p>{msg("revealStats", s.hits, s.normalReveals, s.penaltyReveals)}</p>
           <ol className="vector">
             {s.entries.map((e) => (
               <li key={e.index}>
-                <small>{e.index}항</small>
-                <b>{e.kind === "skip" ? "생략" : e.value}</b>
-                {e.kind === "penalty" && <small>무득점</small>}
+                <small>{msg("term", e.index)}</small>
+                <b>{e.kind === "skip" ? msg("skip") : e.value}</b>
+                {e.kind === "penalty" && <small>{msg("penalty")}</small>}
               </li>
             ))}
           </ol>
           {s.rule && (
             <>
-              <h3>공개된 규칙</h3>
+              <h3>{msg("revealedRule")}</h3>
               <pre>{s.rule.source}</pre>
-              <p>복잡도 {s.rule.cost}</p>
+              <p>
+                {msg("complexity")} {s.rule.cost}
+              </p>
               <Vector items={s.rule.vector} />
             </>
           )}
@@ -190,12 +195,13 @@ export function HomeTable() {
   );
 }
 export function SeatCrown() {
-  return <Crown size={12} aria-label="방장" />;
+  return <Crown size={12} aria-label={msg("host")} />;
 }
 export function HandTitle({ count }: { count: number }) {
   return (
     <h2>
-      <Layers3 size={18} />내 손패 <small>{count}장</small>
+      <Layers3 size={18} />
+      {msg("hand")} <small>{count === 1 ? msg("oneCard") : msg("cards", count)}</small>
     </h2>
   );
 }

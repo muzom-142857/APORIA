@@ -139,3 +139,9 @@ pnpm test:e2e
 [감사와 실측 결과](docs/BALANCE_REPORT_V03.md) · [실험 재현 및 데이터](experiments/v03/README.md) · [사람 플레이테스트](docs/PLAYTEST_PROTOCOL.md)
 
 방 만들기 또는 봇과 연습 → 경기 방식 → **실험 세트전 · v0.3**을 선택한다. 기본 선택은 v0.2다. v0.3은 정상 공개당 4점이며 예측 적중자는 총 8점을 나눈다. [상세 규칙](docs/GAME_RULES.md)
+
+## Language / 언어
+
+APORIA supports English and Korean. Use the language button at the top of the page or in a dialog to switch at any time. Your choice stays in this browser. You can play together in different languages.
+
+처음에는 한국어 브라우저에서 한국어로, 그 외에는 영어로 표시합니다. 화면 상단이나 대화상자에서 언어를 변경하면 이 브라우저에 저장됩니다. [현지화 구조](docs/UI_DESIGN.md)

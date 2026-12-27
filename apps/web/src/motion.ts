@@ -1,3 +1,4 @@
+import { msg } from "./i18n.ts";
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import type { Table } from "./client.ts";
 import { ticks } from "./common.tsx";
@@ -140,8 +141,14 @@ export function useTableMotion(root: RefObject<HTMLDivElement | null>, t: Table)
         fly(e.kind, from ?? seat(e.seat), middle, String(e.value), delay);
       }
       if (e.kind === "deduction")
-        fly("deduction", seat(e.seat), middle, e.correct ? "추론 적중" : "추론 실패", delay);
-      if (e.kind === "elimination") fly("elimination", middle, seat(e.seat), "탈락", delay);
+        fly(
+          "deduction",
+          seat(e.seat),
+          middle,
+          e.correct ? msg("correct") : msg("incorrect"),
+          delay,
+        );
+      if (e.kind === "elimination") fly("elimination", middle, seat(e.seat), msg("out"), delay);
       if (e.kind === "exchange") {
         if (e.seat === t.self.id) {
           for (const [j, c] of removed.entries())

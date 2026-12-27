@@ -1414,3 +1414,50 @@ summary {
 .playtest label { display: flex; align-items: center; justify-content: space-between; max-width: 26rem; margin-block: 6px; }
 .playtest select { width: 7rem; }
 .playtest span { display: inline-block; margin-right: 1rem; }
+
+.nav nav { display: flex; align-items: center; gap: 8px; }
+.nav .language { color: var(--gold); background: transparent; border: 1px solid #61563d; }
+:lang(en) .table-seat { overflow-wrap: anywhere; }
+html:lang(en) .seat-balance { white-space: normal; }
+html:lang(en) .welcome h1 { font-size: clamp(40px, 7vw, 86px); letter-spacing: .07em; }
+html:lang(en) .vector small { white-space: normal; overflow-wrap: anywhere; }
+html:lang(en) .page-title > div { min-width: 0; overflow-wrap: anywhere; }
+html:lang(en) .action-bar, html:lang(en) .buttons { flex-wrap: wrap; }
+html:lang(en) dialog { overflow-wrap: anywhere; }
+@media (max-width: 580px) {
+ .nav nav { gap: 4px; }
+ .nav nav button { padding: 6px 8px; min-height: 38px; }
+ .nav .brand { gap: 5px; letter-spacing: .12em; }
+ html:lang(en) .table-seat .seat-balance, html:lang(en) .table-seat .aggregate {font-size: 10px;}
+ html:lang(en) .page-title h1 { font-size: 22px; }
+ html:lang(en) .table-seat em { line-height: 1.15; }
+}
+@media (max-width: 390px) {
+ .nav nav svg {display:none;}
+ .nav .brand {font-size: 16px;}
+ .nav .brand svg {width: 20px; height:20px;}
+}
+.dialog-head .language { margin-left:auto; padding: 5px 8px; min-height: 34px; color:var(--gold); background:transparent; font-size:12px; flex-shrink:0; }
+.dialog-head .icon {flex-shrink:0;}
+.dialog-head h2 { min-width:0; overflow-wrap:anywhere; }
+@media(max-width:480px) {
+ .dialog-head h2 {font-size:19px;}
+ .dialog-head {gap:6px;}
+ html:lang(en) .salon-options {flex-wrap:wrap;}
+ html:lang(en) .salon-options button {min-width: 0;}
+}
+.seat-hand::before {content:" · ";}
+@media(max-width:580px) {
+ html:lang(en) .table-seat { width:78px; max-width:26%; }
+ html:lang(en) .seat-hand { display:block; }
+ html:lang(en) .seat-hand::before { content:none; }
+ html:lang(en) .match-unit {display:none;}
+ html:lang(en) .score .aggregate { line-height:1.2; }
+ html:lang(en) .page-title .aggregate { text-wrap:balance; font-size:12px; }
+ html:lang(en) .table-seat strong {max-height:2.6em; overflow:hidden;}
+}
+.seat-name { min-width: 0; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+@media(max-width:580px) {
+ html:lang(en) .score strong {gap:3px;}
+ html:lang(en) .score strong small {font-size:9px; padding:0 2px;}
+}

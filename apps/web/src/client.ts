@@ -7,14 +7,6 @@ type Wire = { matchId: string; revision: number; phaseToken: number };
 type Public = PlayerView["public"] & Wire;
 type Self = PlayerView["self"] & Wire;
 export type Table = { pub: Public; self: Self; initialDeal: boolean };
-const errors: Record<string, string> = {
-  NOT_FOUND: "방을 찾을 수 없습니다. 초대 코드를 확인하세요.",
-  ROOM_FULL: "입장할 수 있는 빈 좌석이 없습니다.",
-  STALE_PHASE: "경기 단계가 바뀌었습니다. 현재 화면에서 다시 선택하세요.",
-  RATE_LIMIT: "잠시 뒤 다시 시도하세요.",
-  FIRST_CARD: "첫 항에 해당하는 카드가 필요합니다.",
-  NOT_READY: "모든 좌석의 준비가 필요합니다.",
-};
 export async function api<T>(path: string, body?: unknown): Promise<T> {
   const res = await fetch(
     path,
@@ -27,7 +19,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
         },
   );
   const data = await res.json();
-  if (!res.ok) throw new Error(errors[data.code] ?? data.safeMessage ?? "요청에 실패했습니다.");
+  if (!res.ok) throw new Error(data.code ?? "INTERNAL");
   return data;
 }
 type Send = <T extends Input["type"]>(
@@ -97,7 +89,7 @@ export function useGame() {
     const unavailable = (cause: Error) => {
       if (cause.message === "UNAUTHENTICATED") {
         select(null);
-        setError("게스트 세션이 만료되었습니다. 다시 입장하세요.");
+        setError("UNAUTHENTICATED");
       }
     };
     const gap = (message: { matchId: string; event: { seq: number } }) => {
@@ -135,7 +127,7 @@ export function useGame() {
         .catch(() => {
           if (alive) {
             select(null);
-            setError("이전 방에 다시 연결할 수 없습니다.");
+            setError("RESTORE");
           }
         });
     return () => {
@@ -160,22 +152,22 @@ export function useGame() {
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "연결을 확인하세요.");
+      setError(e instanceof Error && !(e instanceof TypeError) ? e.message : "NETWORK");
     } finally {
       locked.current = false;
       setBusy(false);
     }
   }
   async function emit(input: object) {
-    if (!socket.connected) throw new Error("서버에 다시 연결한 뒤 시도하세요.");
+    if (!socket.connected) throw new Error("OFFLINE");
     const ack = await socket
       .timeout(6000)
       .emitWithAck("COMMAND", { ...input, requestId: crypto.randomUUID() })
       .catch(() => {
         socket.disconnect().connect();
-        throw new Error("응답이 지연되어 현재 상태를 다시 불러옵니다.");
+        throw new Error("TIMEOUT");
       });
-    if (!ack.ok) throw new Error(errors[ack.code] ?? ack.safeMessage);
+    if (!ack.ok) throw new Error(ack.code ?? "INTERNAL");
   }
   async function enter(name: string, settings: Settings | string) {
     await task(async () => {
@@ -193,7 +185,7 @@ export function useGame() {
             },
             failure = () => {
               done();
-              reject(new Error("서버에 연결하지 못했습니다."));
+              reject(new Error("CONNECT"));
             };
           const timer = setTimeout(failure, 6000);
           socket.once("connect", success).once("connect_error", failure).connect();

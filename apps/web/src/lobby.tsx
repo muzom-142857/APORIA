@@ -1,3 +1,4 @@
+import { msg, seatName } from "./i18n.ts";
 import { useState } from "react";
 import { Copy, Check, Play, DoorOpen, Armchair } from "lucide-react";
 import type { Client } from "./client.ts";
@@ -17,21 +18,22 @@ export function Lobby({ client }: { client: Client }) {
         <div>
           <span className="room-code">
             {r.version === "0.3.0"
-              ? "실험 세트전 · v0.3 · 장당 4점"
+              ? msg("experimentalBadge")
               : r.version === "0.2.0"
-                ? "세트전 · v0.2"
-                : "단판 · v0.1"}
+                ? msg("sets")
+                : msg("classic")}
           </span>
-          <h1>대기실</h1>
+          <h1>{msg("lobby")}</h1>
         </div>
         <button className="quiet" onClick={() => client.send("LEAVE_ROOM", {})}>
-          <DoorOpen size={16} />방 나가기
+          <DoorOpen size={16} />
+          {msg("leave")}
         </button>
       </div>
       <section className="table-stage">
         <Felt />
         <div className="lobby-invite">
-          <small>초대 코드</small>
+          <small>{msg("invite")}</small>
           <b data-testid="room-code">{r.joinCode}</b>
           <button
             onClick={async () => {
@@ -39,12 +41,12 @@ export function Lobby({ client }: { client: Client }) {
                 await navigator.clipboard.writeText(r.joinCode);
                 setCopied(true);
               } catch {
-                client.setError("초대 코드를 선택해 복사하세요.");
+                client.setError("COPY");
               }
             }}
           >
             {copied ? <Check /> : <Copy />}
-            {copied ? "복사됨" : "코드 복사"}
+            {copied ? msg("copied") : msg("copy")}
           </button>
         </div>
         {r.seats.map((s, i) => (
@@ -61,21 +63,21 @@ export function Lobby({ client }: { client: Client }) {
               </span>
             )}
             <strong>
-              {s?.name ?? "빈 좌석"} {r.ownerSeat === i && <SeatCrown />}
+              {seatName(s, i)} {r.ownerSeat === i && <SeatCrown />}
             </strong>
-            <em>{s ? (s.ready ? "준비 완료" : "준비 중") : "자리 선택"}</em>
+            <em>{s ? (s.ready ? msg("ready") : msg("waiting")) : msg("takeSeat")}</em>
           </button>
         ))}
       </section>
       <div className="action-bar">
         <small>
-          {r.seats.filter((s) => s?.ready).length} / {r.maxPlayers} 준비
+          {r.seats.filter((s) => s?.ready).length} / {r.maxPlayers} {msg("readyCount")}
         </small>
         <button
           className={me?.ready ? "" : "primary"}
           onClick={() => client.send("SET_READY", { ready: !me?.ready })}
         >
-          {me?.ready ? "준비 취소" : "준비하기"}
+          {me?.ready ? msg("unready") : msg("readyUp")}
         </button>
         {owner && (
           <button
@@ -84,28 +86,28 @@ export function Lobby({ client }: { client: Client }) {
             onClick={() => client.send("START_MATCH", {})}
           >
             <Play size={16} />
-            경기 시작
+            {msg("start")}
           </button>
         )}
       </div>
       {editing !== null && (
-        <Dialog title={editing + 1 + "번 좌석"} close={() => setEditing(null)}>
-          <p>{seat?.name ?? "빈 좌석"}</p>
+        <Dialog title={msg("seat", editing + 1)} close={() => setEditing(null)}>
+          <p>{seatName(seat, editing)}</p>
           {owner && (!seat || seat.kind === "bot") && (
             <label>
-              봇 배치
+              {msg("assignBot")}{" "}
               <select
                 value={seat?.difficulty ?? ""}
                 onChange={(e) => {
                   void client.send("SET_BOT", {
                     seat: editing,
-                    difficulty: (e.target.value as keyof typeof levels) || null,
+                    difficulty: (e.target.value as keyof ReturnType<typeof levels>) || null,
                   });
                   setEditing(null);
                 }}
               >
-                <option value="">빈 좌석</option>
-                {Object.entries(levels).map(([k, v]) => (
+                <option value="">{msg("empty")}</option>
+                {Object.entries(levels()).map(([k, v]) => (
                   <option key={k} value={k}>
                     {v}
                   </option>
@@ -120,7 +122,7 @@ export function Lobby({ client }: { client: Client }) {
                 setEditing(null);
               }}
             >
-              이 자리로 이동
+              {msg("move")}
             </button>
           )}
           {owner && seat?.kind === "human" && editing !== r.selfSeat && (
@@ -130,7 +132,7 @@ export function Lobby({ client }: { client: Client }) {
                 setEditing(null);
               }}
             >
-              방장 넘기기
+              {msg("hostTransfer")}
             </button>
           )}
         </Dialog>

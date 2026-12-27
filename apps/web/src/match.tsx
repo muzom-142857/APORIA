@@ -1,3 +1,4 @@
+import { msg, seatName } from "./i18n.ts";
 import { Playtest } from "./playtest.tsx";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Clock3, LockKeyhole, Trophy, History, PenLine, ScrollText } from "lucide-react";
@@ -8,15 +9,15 @@ import { Editor, Guess } from "./editor.tsx";
 import { TableScene, HandTitle } from "./table.tsx";
 import { lastTransfer } from "./table-effects.ts";
 import { useTableMotion } from "./motion.ts";
-const phaseText = {
-  KEEP: "카드 유지",
-  EXCHANGE: "카드 교환",
-  RULE_BUILD: "규칙 작성",
-  TURN_DECIDE: "차례 결정",
-  PREDICT_WINDOW: "숫자 예측",
-  FINAL_DEDUCTION: "최종 추론",
-  FINISHED: "경기 결과",
-};
+const phaseText = () => ({
+  KEEP: msg("keep"),
+  EXCHANGE: msg("exchange"),
+  RULE_BUILD: msg("build"),
+  TURN_DECIDE: msg("decide"),
+  PREDICT_WINDOW: msg("predictPhase"),
+  FINAL_DEDUCTION: msg("final"),
+  FINISHED: msg("results"),
+});
 function Timer({ deadline }: { deadline: number | null }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -36,34 +37,34 @@ function Log({ events, names }: { events: Table["pub"]["events"]; names: string[
   const label = (e: (typeof events)[number]) => {
     switch (e.type) {
       case "SET_END":
-        return e.value + "세트 종료";
+        return msg("setClosed", e.value);
       case "SET_START":
-        return e.value + "세트 시작";
+        return msg("setOpened", e.value);
       case "FORFEIT_SET":
-        return "세트 포기";
+        return msg("forfeited");
       case "normal":
-        return `${e.index}항 · ${e.value} 공개`;
+        return msg("revealed", e.index, e.value);
       case "penalty":
-        return `${e.index}항 · ${e.value} 무득점 공개`;
+        return msg("forced", e.index, e.value);
       case "SKIP":
-        return `${e.index}항 생략`;
+        return msg("skipped", e.index);
       case "SCORE":
-        return `점수 ${(e.ticks ?? 0) > 0 ? "+" : ""}${ticks(e.ticks ?? 0)}`;
+        return msg("scoreEvent", ((e.ticks ?? 0) > 0 ? "+" : "") + ticks(e.ticks ?? 0));
       case "PREDICTION":
-        return `${e.value} 예측 · ${e.correct ? "적중" : "실패"}`;
+        return msg(e.correct ? "hit" : "miss", e.value);
       case "GUESS_RULE":
       case "FINAL_GUESS":
-        return `${names[e.target!]} 규칙 추론 · ${e.correct ? "정답" : "오답"}`;
+        return msg(e.correct ? "solved" : "wrong", names[e.target!]);
       case "LOCK_RULE":
-        return "규칙 잠금";
+        return msg("lockedEvent");
       case "EXCHANGE":
-        return `카드 ${e.value}장 교환`;
+        return msg("traded", e.value);
       case "RESIGN":
-        return "기권";
+        return msg("resigned");
       case "END_SEQUENCE":
-        return "수열 종료";
+        return msg("endedEvent");
       default:
-        return "상태 변경";
+        return msg("changed");
     }
   };
   return (
@@ -95,30 +96,24 @@ function Hand({ client, t }: { client: Client; t: Table }) {
       {t.pub.phase === "EXCHANGE" && (
         <p>
           {exchange
-            ? `교환 ${t.self.exchangeUsed}/2회 · 최대 5장 선택 · 현재 ${selected.length}/5`
-            : "교환 완료 · 다른 참가자를 기다립니다."}
+            ? msg("exchangeProgress", t.self.exchangeUsed, selected.length)
+            : msg("waitExchange")}
         </p>
       )}
       {t.pub.phase === "KEEP" && (
         <p>
           {keep
-            ? "유지 " +
-              selected.length +
-              "/" +
-              t.pub.series!.keep +
-              "장 · " +
-              (20 - selected.length) +
-              "장 보충 예정"
-            : "다른 참가자의 선택을 기다립니다."}
+            ? msg("keepProgress", selected.length, t.pub.series!.keep, 20 - selected.length)
+            : msg("waitOthers")}
         </p>
       )}
       {t.self.rule && t.pub.phase !== "KEEP" && (
         <p>
-          <LockKeyhole size={14} /> <code>{t.self.rule.source}</code> · 다음 항{" "}
-          <strong>{t.self.nextValue ?? "소진"}</strong>
+          <LockKeyhole size={14} /> <code>{t.self.rule.source}</code> {msg("nextLabel")}{" "}
+          <strong>{t.self.nextValue ?? msg("exhausted")}</strong>
         </p>
       )}
-      <div className="hand-scroll" tabIndex={0} aria-label="내 손패 가로 탐색">
+      <div className="hand-scroll" tabIndex={0} aria-label={msg("scrollHand")}>
         <div className="cards hand-fan">
           {hand.map((c, i) => {
             const offset = hand.length > 1 ? (i / (hand.length - 1) - 0.5) * 2 : 0;
@@ -140,7 +135,7 @@ function Hand({ client, t }: { client: Client; t: Table }) {
                   !(exchange || (play && match)) ||
                   (exchange && !pressed && selected.length >= (keep ? t.pub.series!.keep : 5))
                 }
-                aria-label={`카드 ${c.value}${match ? " · 다음 항" : ""}`}
+                aria-label={msg(match ? "matchingCard" : "card", c.value)}
                 aria-pressed={pressed}
                 onClick={() =>
                   setIds(
@@ -161,7 +156,7 @@ function Hand({ client, t }: { client: Client; t: Table }) {
       <div className="buttons">
         {keep && (
           <button className="primary" onClick={() => client.send("KEEP", { cardIds: selected })}>
-            {selected.length ? selected.length + "장 유지" : "모두 반환"} 후 보충
+            {selected.length ? msg("keepRefill", selected.length) : msg("resetHand")}
           </button>
         )}
         {exchange && !keep && (
@@ -170,16 +165,16 @@ function Hand({ client, t }: { client: Client; t: Table }) {
               disabled={!selected.length}
               onClick={() => void client.send("EXCHANGE", { cardIds: selected })}
             >
-              선택 카드 교환
+              {msg("exchangeSelected")}
             </button>
             <button className="primary" onClick={() => client.send("FINISH_EXCHANGE", {})}>
-              교환 완료
+              {msg("exchangeDone")}
             </button>
           </>
         )}
         {play && chosen && (
           <button className="primary" onClick={() => client.send("PLAY", { cardId: chosen.id })}>
-            카드 {chosen.value} 공개
+            {msg("playCard", chosen.value)}
           </button>
         )}
       </div>
@@ -196,17 +191,14 @@ function Actions({ client, t }: { client: Client; t: Table }) {
     <section id="decide" className="turn-controls">
       {turn !== null && (
         <p>
-          {client.room!.seats[turn]?.name}의 {t.pub.seats[turn].nextIndex}번째 항
-          {t.pub.phase === "PREDICT_WINDOW" ? " · 예측 접수 중" : ""}
+          {msg("turnTerm", seatName(client.room!.seats[turn], turn), t.pub.seats[turn].nextIndex)}
+          {t.pub.phase === "PREDICT_WINDOW" ? msg("openPredictions") : ""}
         </p>
       )}
       {t.pub.phase === "FINAL_DEDUCTION" && t.pub.series && (
-        <p>
-          비공개 동시 추론 · 정답 +{t.pub.series.success}점 · 오답 {t.pub.series.failure}점 · 포기
-          0점
-        </p>
+        <p>{msg("finalStakes", t.pub.series.success, t.pub.series.failure)}</p>
       )}
-      {me.submitted && <p role="status">제출 완료</p>}
+      {me.submitted && <p role="status">{msg("submitted")}</p>}
       {legal.includes("PREDICT") && (
         <form
           className="prediction"
@@ -216,7 +208,7 @@ function Actions({ client, t }: { client: Client; t: Table }) {
           }}
         >
           <label>
-            예측할 숫자
+            {msg("predictField")}{" "}
             <input
               type="number"
               required
@@ -226,45 +218,46 @@ function Actions({ client, t }: { client: Client; t: Table }) {
               onChange={(e) => setValue(e.target.value)}
             />
           </label>
-          <button className="primary">예측 제출</button>
+          <button className="primary">{msg("predict")}</button>
         </form>
       )}
       <div className="buttons">
         {legal.includes("PASS_PREDICTION") && (
-          <button onClick={() => client.send("PASS_PREDICTION", {})}>예측 포기</button>
+          <button onClick={() => client.send("PASS_PREDICTION", {})}>
+            {msg("passPrediction")}
+          </button>
         )}
         {legal.includes("END_TURN") && (
-          <button onClick={() => client.send("END_TURN", {})}>한 장으로 차례 마치기</button>
+          <button onClick={() => client.send("END_TURN", {})}>{msg("finishTurn")}</button>
         )}
         {legal.includes("FORFEIT_SET") && (
           <button
             onClick={() => {
-              if (window.confirm("이번 세트를 최하위로 마치고 순위 보상을 포기할까요?"))
-                void client.send("FORFEIT_SET", {});
+              if (window.confirm(msg("forfeitPrompt"))) void client.send("FORFEIT_SET", {});
             }}
           >
-            세트 포기
+            {msg("forfeit")}
           </button>
         )}
         {legal.includes("SKIP") && (
           <button onClick={() => client.send("SKIP", {})}>
-            항 생략 (−{t.pub.rules.skipCosts[t.pub.rules.skipCosts.length - me.skipsLeft]}점)
+            {msg("skipCost", t.pub.rules.skipCosts[t.pub.rules.skipCosts.length - me.skipsLeft])}
           </button>
         )}
         {legal.includes("END_SEQUENCE") && (
-          <button onClick={() => setModal("end")}>수열 종료</button>
+          <button onClick={() => setModal("end")}>{msg("end")}</button>
         )}
         {(legal.includes("GUESS_RULE") || legal.includes("SUBMIT_FINAL_GUESS")) && (
-          <button onClick={() => setModal("guess")}>규칙 추론</button>
+          <button onClick={() => setModal("guess")}>{msg("deduce")}</button>
         )}
         {legal.includes("PASS_FINAL_GUESS") && (
-          <button onClick={() => client.send("PASS_FINAL_GUESS", {})}>최종 추론 포기</button>
+          <button onClick={() => client.send("PASS_FINAL_GUESS", {})}>{msg("passFinal")}</button>
         )}
       </div>
       {modal === "guess" && <Guess client={client} t={t} close={() => setModal(null)} />}
       {modal === "end" && (
-        <Dialog title="수열을 종료할까요?" close={() => setModal(null)}>
-          <p>이후 카드 공개와 숫자 예측이 끝납니다. 규칙 추론은 계속할 수 있습니다.</p>
+        <Dialog title={msg("endTitle")} close={() => setModal(null)}>
+          <p>{msg("endCopy")}</p>
           <button
             className="primary wide"
             onClick={() => {
@@ -272,7 +265,7 @@ function Actions({ client, t }: { client: Client; t: Table }) {
               void client.send("END_SEQUENCE", {});
             }}
           >
-            종료 확정
+            {msg("endConfirm")}
           </button>
         </Dialog>
       )}
@@ -282,7 +275,7 @@ function Actions({ client, t }: { client: Client; t: Table }) {
 export function MatchScreen({ client, t }: { client: Client; t: Table }) {
   const r = client.room!,
     p = t.pub,
-    names = r.seats.map((s) => s?.name ?? "빈 좌석");
+    names = r.seats.map(seatName);
   const [replay, setReplay] = useState<Table["pub"]["events"] | null>(null),
     [resign, setResign] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -301,16 +294,22 @@ export function MatchScreen({ client, t }: { client: Client; t: Table }) {
       <div className="page-title">
         <div>
           <span className="room-code">
-            {p.rulesetVersion === "0.3.0" ? "실험 세트전 · v0.3 · 장당 4점" : "친선 테이블"} /{" "}
+            {p.rulesetVersion === "0.3.0" ? msg("experimentalBadge") : msg("friendly")} /{" "}
             {r.joinCode}
           </span>
           {p.series && (
             <p className="aggregate">
-              세트 {p.series.number}/{p.series.sets} · 라운드 {p.series.round}/{p.series.rounds} ·
-              선공 {names[p.series.first]}
+              {msg(
+                "progress",
+                p.series.number,
+                p.series.sets,
+                p.series.round,
+                p.series.rounds,
+                names[p.series.first],
+              )}
             </p>
           )}
-          <h1>{phaseText[p.phase]}</h1>
+          <h1>{phaseText()[p.phase]}</h1>
         </div>
         <Timer deadline={p.deadline} />
       </div>
@@ -321,24 +320,20 @@ export function MatchScreen({ client, t }: { client: Client; t: Table }) {
           key={p.series.number + "-" + p.phase}
           open={p.phase === "KEEP" || !!p.result}
         >
-          <summary>세트별 순위 · {p.series.history.length}세트 완료</summary>
+          <summary>{msg("standings", p.series.history.length)}</summary>
           {p.series.history.map((h, index) => (
             <p key={index}>
-              {index + 1}세트 ·{" "}
+              {msg("setN", index + 1)} ·{" "}
               {h.ranking
                 .flatMap((group, k) =>
-                  group.map(
-                    (i) =>
-                      1 +
-                      h.ranking.slice(0, k).flat().length +
-                      "위 " +
-                      names[i] +
-                      " (" +
-                      ticks(h.scores[i]) +
-                      "점, 매치 " +
-                      (h.points[i] > 0 ? "+" : "") +
-                      matchPoints(h.points[i]) +
-                      ")",
+                  group.map((i) =>
+                    msg(
+                      "setRank",
+                      1 + h.ranking.slice(0, k).flat().length,
+                      names[i],
+                      ticks(h.scores[i]),
+                      (h.points[i] > 0 ? "+" : "") + matchPoints(h.points[i]),
+                    ),
                   ),
                 )
                 .join(" · ")}
@@ -350,17 +345,24 @@ export function MatchScreen({ client, t }: { client: Client; t: Table }) {
         <section className="panel result">
           <Trophy />
           <h2>
-            {p.result.winners.map((id) => names[id]).join(" · ")}{" "}
-            {p.result.winners.length > 1 ? "공동 " : ""}우승
+            {msg(
+              p.result.winners.length > 1 ? "draw" : "winner",
+              p.result.winners.map((id) => names[id]).join(" · "),
+            )}
           </h2>
           <p>
-            {{ score: "점수 순위", deduction: "최종 추론", survivor: "최후 생존" }[p.result.reason]}
-            로 경기가 끝났습니다.
+            {msg(
+              p.result.reason === "score"
+                ? "byScore"
+                : p.result.reason === "deduction"
+                  ? "byDeduction"
+                  : "survivor",
+            )}
           </p>
           <ol>
             {p.result.ranking.map((group, i) => (
               <li key={i}>
-                {1 + p.result!.ranking.slice(0, i).flat().length}위 ·{" "}
+                {msg("rank", 1 + p.result!.ranking.slice(0, i).flat().length)} ·{" "}
                 {group.map((id) => names[id]).join(", ")}
               </li>
             ))}
@@ -368,10 +370,10 @@ export function MatchScreen({ client, t }: { client: Client; t: Table }) {
           <div className="buttons">
             {r.ownerSeat === r.selfSeat ? (
               <button className="primary" onClick={() => client.send("RETURN_LOBBY", {})}>
-                재대전 로비로
+                {msg("rematch")}
               </button>
             ) : (
-              <span>방장이 로비로 돌아가면 재대전할 수 있습니다.</span>
+              <span>{msg("waitHost")}</span>
             )}
             <button
               onClick={() =>
@@ -384,7 +386,7 @@ export function MatchScreen({ client, t }: { client: Client; t: Table }) {
               }
             >
               <History size={16} />
-              리플레이 보기
+              {msg("viewReplay")}
             </button>
           </div>
         </section>
@@ -393,10 +395,10 @@ export function MatchScreen({ client, t }: { client: Client; t: Table }) {
       <div className="transfer-receipt" aria-live="polite" aria-atomic="true">
         {transfers.length > 0 && (
           <>
-            <strong>최근 예측 적중</strong>
+            <strong>{msg("lastHit")}</strong>
             {transfers.map((move) => (
               <span key={move.target}>
-                {names[move.seat]} → {names[move.target]} · {ticks(move.ticks)}점 이동
+                {names[move.seat]} → {names[move.target]} · {msg("transfer", ticks(move.ticks))}
               </span>
             ))}
           </>
@@ -408,7 +410,7 @@ export function MatchScreen({ client, t }: { client: Client; t: Table }) {
           {p.phase === "RULE_BUILD" && !t.self.rule && (
             <button className="primary" onClick={() => setWriting(true)}>
               <PenLine size={16} />
-              규칙 작성실 열기
+              {msg("openEditor")}
             </button>
           )}
           {!["EXCHANGE", "RULE_BUILD"].includes(p.phase) && (
@@ -419,40 +421,40 @@ export function MatchScreen({ client, t }: { client: Client; t: Table }) {
       <div className="table-tools">
         <button className="quiet" onClick={() => setJournal(true)}>
           <ScrollText size={16} />
-          경기 기록
+          {msg("log")}
         </button>
         {!p.result && t.self.legalActions.includes("RESIGN") && (
           <button className="quiet" onClick={() => setResign(true)}>
-            매치 기권하기
+            {msg("resign")}
           </button>
         )}
       </div>
       <div className="flight-layer" aria-hidden="true" />
       {p.phase === "RULE_BUILD" && !t.self.rule && (
-        <Dialog open={writing} title="규칙 작성실" close={() => setWriting(false)}>
+        <Dialog open={writing} title={msg("editor")} close={() => setWriting(false)}>
           <Editor client={client} t={t} />
         </Dialog>
       )}
       {journal && (
-        <Dialog title="경기 기록" close={() => setJournal(false)}>
+        <Dialog title={msg("log")} close={() => setJournal(false)}>
           <Log events={p.events} names={names} />
         </Dialog>
       )}
       {resign && !p.result && (
-        <Dialog title="경기를 기권할까요?" close={() => setResign(false)}>
-          <p>즉시 탈락하며 되돌릴 수 없습니다.</p>
+        <Dialog title={msg("resignTitle")} close={() => setResign(false)}>
+          <p>{msg("resignCopy")}</p>
           <button
             onClick={() => {
               setResign(false);
               void client.send("RESIGN", {});
             }}
           >
-            기권 확정
+            {msg("resignConfirm")}
           </button>
         </Dialog>
       )}
       {replay && (
-        <Dialog title="리플레이" close={() => setReplay(null)}>
+        <Dialog title={msg("replay")} close={() => setReplay(null)}>
           <Log events={replay} names={names} />
         </Dialog>
       )}
